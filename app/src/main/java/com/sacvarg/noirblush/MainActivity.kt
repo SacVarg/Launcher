@@ -706,7 +706,7 @@ private fun SettingsScreen(
             Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
         }
         HorizontalDivider(color = dividerColor)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
         Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = mutedColor, fontSize = 9.sp, letterSpacing = 1.5.sp)
     }
 }
@@ -722,7 +722,6 @@ private fun HiddenAppsScreen(
     onToggleHidden: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     val filteredApps = remember(apps, search) {
         apps.filter { it.label.contains(search, ignoreCase = true) }
@@ -757,32 +756,41 @@ private fun HiddenAppsScreen(
         )
         Spacer(Modifier.height(10.dp))
         Text("${hiddenPackages.size} HIDDEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            items(filteredApps, key = { it.packageName }) { app ->
-                val bitmap = remember(app.packageName) { app.icon.toBitmapImage() }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Image(
-                        painter = BitmapPainter(bitmap),
-                        contentDescription = app.label,
-                        modifier = Modifier.size(34.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(app.label, color = onSurfaceColor, fontSize = 14.sp)
-                        Text(app.packageName, color = mutedColor, fontSize = 9.sp, maxLines = 1)
+        if (filteredApps.isEmpty()) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("NO MATCHING APPS", color = mutedColor, fontSize = 11.sp, letterSpacing = 1.5.sp)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(filteredApps, key = { it.packageName }) { app ->
+                    val bitmap = remember(app.packageName) { app.icon.toBitmapImage() }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = BitmapPainter(bitmap),
+                            contentDescription = app.label,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, color = onSurfaceColor, fontSize = 14.sp)
+                            Text(app.packageName, color = mutedColor, fontSize = 9.sp, maxLines = 1)
+                        }
+                        Switch(
+                            checked = app.packageName in hiddenPackages,
+                            onCheckedChange = { onToggleHidden(app.packageName) }
+                        )
                     }
-                    Switch(
-                        checked = app.packageName in hiddenPackages,
-                        onCheckedChange = { onToggleHidden(app.packageName) }
-                    )
+                    HorizontalDivider(color = dividerColor)
                 }
-                HorizontalDivider(color = dividerColor)
             }
         }
     }
