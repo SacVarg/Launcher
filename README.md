@@ -6,15 +6,18 @@ A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink an
 
 - Android HOME and DEFAULT intent filters so Android can offer it as a Home app
 - Package visibility query for installed launchable activities
-- Installed-app discovery and alphabetical sorting
-- Searchable app drawer with a configurable 3–6 column icon grid
+- Installed-app discovery, alphabetical sorting and instant name search
+- App drawer with a configurable 3–6 column icon grid
 - Configurable app icon size and app-label visibility
 - Long-press an app in the drawer to pin or unpin it on the home screen
-- Swipe horizontally through pages of pinned shortcuts
-- Swipe up to open the app drawer
+- Swipe horizontally through pages of pinned shortcuts (four shortcuts per page)
+- Swipe up to open the app drawer; swipe down to close it
 - Long-press the home surface to open settings
 - Live date/time display
+- System, light and dark appearance modes with a persistent selection
 - Persistent preferences and pinned apps using Preferences DataStore
+- Native Android widget provider discovery, bind-consent and configuration flow
+- Hosts the selected Android widget view on the home screen and provides a remove/manage screen
 - Android RoleManager prompt to request the default Home role on Android 10+
 - Custom adaptive launcher icon and branded system bars
 - GitHub Actions debug APK workflow
@@ -60,10 +63,11 @@ The workflow passes these values only through the job environment. No signing ke
 
 ## Install and set as Home
 
-1. Download the APK from a successful **Android CI** workflow run.
-2. Install the APK on the Android device. You may need to allow installation from the app used to open the APK.
-3. Press the device Home button and select **NOIR / BLUSH**, or open the app's Settings screen and select **Set as default launcher**.
-4. To return to another launcher, change the default Home app in Android system settings.
+1. Open a successful **Android CI** workflow run and download the `noir-blush-debug-apk` artifact.
+2. Extract the ZIP file to obtain `app-debug.apk`.
+3. Install the APK on the Android device. You may need to allow installation from the app used to open the APK.
+4. Press the device Home button and select **NOIR / BLUSH**, or open the app's Settings screen and select **Set as default launcher**.
+5. To return to another launcher, change the default Home app in Android system settings.
 
 ## Design direction
 
@@ -71,9 +75,13 @@ The workflow passes these values only through the job environment. No signing ke
 - Near-black: `#090909`
 - Editorial typography, restrained icon details, generous spacing and a two-field layout
 
-## Android limitations and development roadmap
+## Known limitations and roadmap
 
-Android restricts silently expanding the notification shade and locking the display for ordinary apps. These actions are not claimed as implemented. Native home-screen widget hosting, drag/drop shortcut positioning, wallpaper selection, icon-pack integration, configurable gesture mapping, backup/restore and wider theme selection are not yet implemented. The current app is an early functional foundation, not a production-complete launcher.
+This is an early functional launcher foundation, not a production-complete replacement for a mature launcher. The current widget host supports one selected widget at a time; widget placement is in the home layout's widget area, but drag/drop positioning and user-controlled resize handles are not implemented. Other planned work includes wallpaper selection, icon-pack integration, hidden-app management, backup/restore, custom font selection, a larger shortcut dock and configurable gesture mapping.
+
+Android restricts ordinary apps from silently expanding the notification shade or locking the display. Those actions are not claimed as implemented. Notification shade opening and secure screen locking require system-supported user actions, privileged access, or device-specific capabilities.
+
+Runtime validation on physical devices and a broader Android version/device matrix is still required before calling this production-ready.
 
 ## License
 
