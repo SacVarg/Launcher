@@ -237,6 +237,7 @@ private fun NoirBlushApp() {
                 .put("show_dock", preferences[booleanPreferencesKey("show_dock")] ?: true)
                 .put("grid_columns", preferences[intPreferencesKey("grid_columns")] ?: 4)
                 .put("icon_size", preferences[intPreferencesKey("icon_size")] ?: 42)
+                .put("widget_height_dp", preferences[intPreferencesKey("widget_height_dp")] ?: 160)
                 .put("theme_mode", preferences[stringPreferencesKey("theme_mode")] ?: "system")
                 .put("accent_palette", preferences[stringPreferencesKey("accent_palette")] ?: "blush")
                 .put("favorite_packages", JSONArray((preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()).sorted()))
@@ -280,6 +281,7 @@ private fun NoirBlushApp() {
                         prefs[booleanPreferencesKey("show_dock")] = json.optBoolean("show_dock", true)
                         prefs[intPreferencesKey("grid_columns")] = json.optInt("grid_columns", 4).coerceIn(3, 6)
                         prefs[intPreferencesKey("icon_size")] = json.optInt("icon_size", 42).coerceIn(28, 64)
+                        prefs[intPreferencesKey("widget_height_dp")] = json.optInt("widget_height_dp", 160).coerceIn(100, 360)
                         prefs[stringPreferencesKey("theme_mode")] = requestedTheme
                         prefs[stringPreferencesKey("accent_palette")] = requestedAccent
                         prefs[stringSetPreferencesKey("favorite_packages")] = json.readPackageSet("favorite_packages")
