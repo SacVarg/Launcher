@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -74,6 +75,7 @@ private fun NoirBlushApp() {
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var homePage by remember { mutableStateOf(0) }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
 
@@ -106,7 +108,10 @@ private fun NoirBlushApp() {
     }
     val day = remember(now) { SimpleDateFormat("dd", Locale.getDefault()).format(Date(now)) }
     val visibleApps = remember(apps, search) { apps.filter { it.label.contains(search, ignoreCase = true) } }
-    val pinnedApps = remember(apps, favoritePackages) { apps.filter { it.packageName in favoritePackages }.take(6) }
+    val pinnedApps = remember(apps, favoritePackages) { apps.filter { it.packageName in favoritePackages } }
+    val homePageCount = maxOf(1, (pinnedApps.size + 3) / 4)
+    LaunchedEffect(homePageCount) { homePage = homePage.coerceIn(0, homePageCount - 1) }
+    val appsOnPage = pinnedApps.drop(homePage * 4).take(4)
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Pink, background = Ink, surface = Ink)) {
         Box(
@@ -243,7 +248,20 @@ private fun NoirBlushApp() {
                             Spacer(Modifier.height(12.dp))
                             Text("A QUIETER WAY TO BEGIN.", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            Modifier.pointerInput(homePage, homePageCount) {
+                                var horizontalDistance = 0f
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { _, amount -> horizontalDistance += amount },
+                                    onDragEnd = {
+                                        if (horizontalDistance < -45f) homePage = (homePage + 1).coerceAtMost(homePageCount - 1)
+                                        if (horizontalDistance > 45f) homePage = (homePage - 1).coerceAtLeast(0)
+                                        horizontalDistance = 0f
+                                    }
+                                )
+                            },
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             if (pinnedApps.isEmpty()) {
                                 Text(
                                     "LONG-PRESS AN APP TO PIN IT",
@@ -252,7 +270,7 @@ private fun NoirBlushApp() {
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                                 )
                             } else {
-                                pinnedApps.chunked(2).forEach { pair ->
+                                appsOnPage.chunked(2).forEach { pair ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         pair.forEach { app ->
                                             PinnedAppAction(app = app, iconSize = iconSize, showLabel = showLabels) {
@@ -260,6 +278,13 @@ private fun NoirBlushApp() {
                                             }
                                         }
                                     }
+                                }
+                                if (homePageCount > 1) {
+                                    Text(
+                                        "${homePage + 1} / $homePageCount",
+                                        color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp,
+                                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
