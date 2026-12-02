@@ -251,20 +251,7 @@ private fun NoirBlushApp() {
 
     MaterialTheme(colorScheme = launcherColorScheme) {
         Box(
-            Modifier.fillMaxSize()
-                .background(surfaceColor)
-                .pointerInput(drawerOpen) {
-                    var distance = 0f
-                    detectVerticalDragGestures(
-                        onVerticalDrag = { _, amount -> distance += amount },
-                        onDragEnd = {
-                            if (distance < -55f) drawerOpen = true
-                            if (distance > 55f) drawerOpen = false
-                            distance = 0f
-                        }
-                    )
-                }
-                .combinedClickable(onClick = {}, onLongClick = { settingsOpen = true })
+            Modifier.fillMaxSize().background(surfaceColor)
         ) {
             when {
                 widgetsOpen -> (context as? MainActivity)?.let { activity ->
@@ -361,7 +348,21 @@ private fun NoirBlushApp() {
                     }
                 }
 
-                else -> Row(Modifier.fillMaxSize()) {
+                else -> Row(
+                    Modifier.fillMaxSize()
+                        .pointerInput(drawerOpen) {
+                            var distance = 0f
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { _, amount -> distance += amount },
+                                onDragEnd = {
+                                    if (distance < -55f) drawerOpen = true
+                                    if (distance > 55f) drawerOpen = false
+                                    distance = 0f
+                                }
+                            )
+                        }
+                        .combinedClickable(onClick = {}, onLongClick = { settingsOpen = true })
+                ) {
                     Column(
                         Modifier.weight(1f).fillMaxHeight().background(Pink)
                             .padding(start = 22.dp, top = 34.dp, bottom = 32.dp),
@@ -486,6 +487,7 @@ private fun HomeWidgetSurface(activity: MainActivity, widgetId: Int) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppTile(
     app: LaunchableApp,
