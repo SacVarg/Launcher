@@ -51,6 +51,9 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -223,20 +226,32 @@ private fun NoirBlushApp() {
         }
     }
 
-    LaunchedEffect(context.packageManager) {
-        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        @Suppress("DEPRECATION")
-        apps = context.packageManager.queryIntentActivities(launcherIntent, 0)
-            .mapNotNull { info ->
-                val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
-                if (packageName == context.packageName) null else LaunchableApp(
-                    info.loadLabel(context.packageManager).toString(),
-                    packageName,
-                    info.loadIcon(context.packageManager)
-                )
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(Unit) {
+        apps = queryLaunchableApps(context)
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                apps = queryLaunchableApps(context)
             }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase(Locale.getDefault()) }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(apps) {
+        if (apps.isNotEmpty()) {
+            val installedPackages = apps.map { it.packageName }.toSet()
+            context.dataStore.edit { prefs ->
+                val favoritesKey = stringSetPreferencesKey("favorite_packages")
+                val hiddenKey = stringSetPreferencesKey("hidden_packages")
+                prefs[favoritesKey] = (prefs[favoritesKey] ?: emptySet()).intersect(installedPackages)
+                prefs[hiddenKey] = (prefs[hiddenKey] ?: emptySet()).intersect(installedPackages)
+            }
+        }
     }
 
     val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
@@ -796,6 +811,22 @@ private fun HiddenAppsScreen(
             }
         }
     }
+}
+
+@Suppress("DEPRECATION")
+private fun queryLaunchableApps(context: Context): List<LaunchableApp> {
+    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return context.packageManager.queryIntentActivities(launcherIntent, 0)
+        .mapNotNull { info ->
+            val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (packageName == context.packageName) null else LaunchableApp(
+                info.loadLabel(context.packageManager).toString(),
+                packageName,
+                info.loadIcon(context.packageManager)
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase(Locale.getDefault()) }
 }
 
 private fun requestDefaultHome(context: Context) {
