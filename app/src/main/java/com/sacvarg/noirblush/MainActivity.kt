@@ -37,6 +37,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,6 +67,7 @@ private fun NoirBlushApp() {
     val showLabels = preferences[booleanPreferencesKey("show_labels")] ?: true
     val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
     val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
+    val favoritePackages = preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()
 
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -102,6 +104,7 @@ private fun NoirBlushApp() {
     }
     val day = remember(now) { SimpleDateFormat("dd", Locale.getDefault()).format(Date(now)) }
     val visibleApps = remember(apps, search) { apps.filter { it.label.contains(search, ignoreCase = true) } }
+    val pinnedApps = remember(apps, favoritePackages) { apps.filter { it.packageName in favoritePackages }.take(6) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Pink, background = Ink, surface = Ink)) {
         Box(
@@ -182,8 +185,19 @@ private fun NoirBlushApp() {
                                     app = app,
                                     iconSize = iconSize,
                                     showLabel = showLabels,
+                                    isPinned = app.packageName in favoritePackages,
                                     onClick = {
                                         context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
+                                    },
+                                    onLongClick = {
+                                        scope.launch {
+                                            context.dataStore.edit { prefs ->
+                                                val key = stringSetPreferencesKey("favorite_packages")
+                                                val updated = (prefs[key] ?: emptySet()).toMutableSet()
+                                                if (!updated.add(app.packageName)) updated.remove(app.packageName)
+                                                prefs[key] = updated
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -227,17 +241,27 @@ private fun NoirBlushApp() {
                             Spacer(Modifier.height(12.dp))
                             Text("A QUIETER WAY TO BEGIN.", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("✉", "Open app drawer") { drawerOpen = true }
-                                ShortcutGlyph("◎", "Open app drawer") { drawerOpen = true }
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (pinnedApps.isEmpty()) {
+                                Text(
+                                    "LONG-PRESS AN APP TO PIN IT",
+                                    color = Muted, fontSize = 9.sp, letterSpacing = 1.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                                )
+                            } else {
+                                pinnedApps.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        pair.forEach { app ->
+                                            PinnedAppAction(app = app, iconSize = iconSize, showLabel = showLabels) {
+                                                context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 ShortcutGlyph("⌕", "Open app drawer") { drawerOpen = true }
-                                ShortcutGlyph("◌", "Open app drawer") { drawerOpen = true }
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("⌂", "Open app drawer") { drawerOpen = true }
                                 ShortcutGlyph("≡", "Open settings") { settingsOpen = true }
                             }
                         }
@@ -257,10 +281,19 @@ private fun NoirBlushApp() {
 }
 
 @Composable
-private fun AppTile(app: LaunchableApp, iconSize: Int, showLabel: Boolean, onClick: () -> Unit) {
+private fun AppTile(
+    app: LaunchableApp,
+    iconSize: Int,
+    showLabel: Boolean,
+    isPinned: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val iconBitmap = remember(app.packageName) { app.icon.toBitmapImage() }
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 5.dp),
+        Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(
@@ -271,12 +304,34 @@ private fun AppTile(app: LaunchableApp, iconSize: Int, showLabel: Boolean, onCli
         if (showLabel) {
             Spacer(Modifier.height(6.dp))
             Text(
-                app.label,
-                color = Color.White,
+                app.label + if (isPinned) "  ★" else "",
+                color = if (isPinned) Pink else Color.White,
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolean, onClick: () -> Unit) {
+    val iconBitmap = remember(app.packageName) { app.icon.toBitmapImage() }
+    Column(
+        Modifier.widthIn(min = 52.dp, max = 100.dp).clickable(onClick = onClick).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = BitmapPainter(iconBitmap),
+            contentDescription = app.label,
+            modifier = Modifier.size(iconSize.coerceIn(28, 64).dp)
+        )
+        if (showLabel) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                app.label, color = Color.White, fontSize = 9.sp, lineHeight = 11.sp,
+                textAlign = TextAlign.Center, maxLines = 1
             )
         }
     }
