@@ -1,6 +1,10 @@
 package com.sacvarg.noirblush
 
 import android.app.role.RoleManager
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -39,9 +43,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.remove
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,9 +61,118 @@ private val Muted = Color(0xFF9C9295)
 private data class LaunchableApp(val label: String, val packageName: String, val icon: Drawable)
 
 class MainActivity : ComponentActivity() {
+    lateinit var appWidgetHost: AppWidgetHost
+        private set
+    private lateinit var appWidgetManager: AppWidgetManager
+    private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingWidgetProvider: AppWidgetProviderInfo? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appWidgetHost = AppWidgetHost(this, APP_WIDGET_HOST_ID)
+        appWidgetManager = AppWidgetManager.getInstance(this)
         setContent { NoirBlushApp() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        appWidgetHost.startListening()
+    }
+
+    override fun onStop() {
+        appWidgetHost.stopListening()
+        super.onStop()
+    }
+
+    @Suppress("DEPRECATION")
+    fun addWidget(provider: AppWidgetProviderInfo) {
+        pendingWidgetId = appWidgetHost.allocateAppWidgetId()
+        pendingWidgetProvider = provider
+        if (appWidgetManager.bindAppWidgetIdIfAllowed(pendingWidgetId, provider.provider)) {
+            completeWidgetBinding(pendingWidgetId, provider)
+        } else {
+            val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
+            startActivityForResult(bindIntent, REQUEST_BIND_WIDGET)
+        }
+    }
+
+    fun removeWidget(widgetId: Int) {
+        appWidgetHost.deleteAppWidgetId(widgetId)
+        lifecycleScope.launch {
+            dataStore.edit { it.remove(intPreferencesKey("widget_id")) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQUEST_BIND_WIDGET -> {
+                val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                    ?: pendingWidgetId
+                val provider = appWidgetManager.getAppWidgetInfo(id) ?: pendingWidgetProvider
+                if (resultCode == RESULT_OK && id >= 0 && provider != null) {
+                    completeWidgetBinding(id, provider)
+                } else {
+                    if (id >= 0) appWidgetHost.deleteAppWidgetId(id)
+                    clearPendingWidget()
+                }
+            }
+            REQUEST_CONFIGURE_WIDGET -> {
+                val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId)
+                    ?: pendingWidgetId
+                if (resultCode == RESULT_OK && id >= 0) {
+                    persistWidgetId(id)
+                } else if (id >= 0) {
+                    appWidgetHost.deleteAppWidgetId(id)
+                }
+                clearPendingWidget()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun completeWidgetBinding(id: Int, provider: AppWidgetProviderInfo) {
+        pendingWidgetId = id
+        pendingWidgetProvider = provider
+        val configure = provider.configure
+        if (configure == null) {
+            persistWidgetId(id)
+            clearPendingWidget()
+            return
+        }
+
+        val configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setComponent(configure)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        try {
+            startActivityForResult(configureIntent, REQUEST_CONFIGURE_WIDGET)
+        } catch (_: ActivityNotFoundException) {
+            persistWidgetId(id)
+            clearPendingWidget()
+        }
+    }
+
+    private fun persistWidgetId(id: Int) {
+        lifecycleScope.launch {
+            val key = intPreferencesKey("widget_id")
+            val previousId = dataStore.data.first()[key]
+            if (previousId != null && previousId != id) appWidgetHost.deleteAppWidgetId(previousId)
+            dataStore.edit { it[key] = id }
+        }
+    }
+
+    private fun clearPendingWidget() {
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingWidgetProvider = null
+    }
+
+    companion object {
+        private const val APP_WIDGET_HOST_ID = 0x4E4F4952
+        private const val REQUEST_BIND_WIDGET = 4101
+        private const val REQUEST_CONFIGURE_WIDGET = 4102
     }
 }
 
@@ -71,9 +186,11 @@ private fun NoirBlushApp() {
     val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
     val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
     val favoritePackages = preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()
+    val widgetId = preferences[intPreferencesKey("widget_id")] ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var widgetsOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var homePage by remember { mutableStateOf(0) }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
@@ -131,6 +248,10 @@ private fun NoirBlushApp() {
                 .combinedClickable(onClick = {}, onLongClick = { settingsOpen = true })
         ) {
             when {
+                widgetsOpen -> (context as? MainActivity)?.let { activity ->
+                    WidgetScreen(activity = activity, widgetId = widgetId, onBack = { widgetsOpen = false })
+                }
+
                 settingsOpen -> SettingsScreen(
                     showLabels = showLabels,
                     gridColumns = gridColumns,
@@ -288,6 +409,7 @@ private fun NoirBlushApp() {
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                ShortcutGlyph("▦", "Widgets") { widgetsOpen = true }
                                 ShortcutGlyph("⌕", "Open app drawer") { drawerOpen = true }
                                 ShortcutGlyph("≡", "Open settings") { settingsOpen = true }
                             }
