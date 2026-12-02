@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -386,15 +387,21 @@ private fun NoirBlushApp() {
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("●  THE NOVA SETUP", color = Pink, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(24.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                repeat(8) { index ->
-                                    Box(Modifier.weight(1f).height(3.dp).background(if (index < 5) onSurfaceColor else dividerColor))
+                            if (widgetId >= 0) {
+                                (context as? MainActivity)?.let { activity ->
+                                    HomeWidgetSurface(activity = activity, widgetId = widgetId)
                                 }
+                            } else {
+                                Text("●  THE NOVA SETUP", color = Pink, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(24.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    repeat(8) { index ->
+                                        Box(Modifier.weight(1f).height(3.dp).background(if (index < 5) onSurfaceColor else dividerColor))
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text("A QUIETER WAY TO BEGIN.", color = mutedSurfaceColor, fontSize = 9.sp, letterSpacing = 1.sp)
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Text("A QUIETER WAY TO BEGIN.", color = mutedSurfaceColor, fontSize = 9.sp, letterSpacing = 1.sp)
                         }
                         Column(
                             Modifier.pointerInput(homePage, homePageCount) {
@@ -457,6 +464,28 @@ private fun NoirBlushApp() {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeWidgetSurface(activity: MainActivity, widgetId: Int) {
+    val context = LocalContext.current
+    val manager = remember(context) { AppWidgetManager.getInstance(context) }
+    val provider = remember(widgetId) { manager.getAppWidgetInfo(widgetId) }
+    val hostView = remember(widgetId, provider) {
+        provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
+    }
+
+    if (hostView != null) {
+        AndroidView(
+            factory = { hostView },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 190.dp)
+        )
+    } else {
+        Text(
+            "WIDGET UNAVAILABLE · OPEN WIDGET SETTINGS",
+            color = Muted, fontSize = 9.sp, letterSpacing = 1.sp
+        )
+    }
+}
+
 @Composable
 private fun AppTile(
     app: LaunchableApp,
