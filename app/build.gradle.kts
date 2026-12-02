@@ -4,6 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseKeystoreBase64 = providers.environmentVariable("ANDROID_KEYSTORE_BASE64").orNull
+val releaseKeystoreFile = releaseKeystoreBase64
+    ?.takeIf { it.isNotBlank() }
+    ?.let { encoded ->
+        val output = layout.buildDirectory.file("signing/noir-blush-release.jks").get().asFile
+        output.parentFile.mkdirs()
+        output.writeBytes(java.util.Base64.getDecoder().decode(encoded))
+        output
+    }
+
 android {
     namespace = "com.sacvarg.noirblush"
     compileSdk = 35
@@ -14,6 +24,28 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystoreFile != null) {
+                storeFile = releaseKeystoreFile
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug")
+
+        getByName("release") {
+            isMinifyEnabled = false
+            if (releaseKeystoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures { compose = true }
