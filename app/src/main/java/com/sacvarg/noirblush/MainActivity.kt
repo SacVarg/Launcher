@@ -35,6 +35,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -602,9 +607,9 @@ private fun NoirBlushApp() {
                             }
                             if (showDock) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    ShortcutGlyph("▦", "Widgets", onSurfaceColor) { widgetsOpen = true }
-                                    ShortcutGlyph("⌕", "Open app drawer", onSurfaceColor) { drawerOpen = true }
-                                    ShortcutGlyph("≡", "Open settings", onSurfaceColor) { settingsOpen = true }
+                                    ShortcutGlyph(Icons.Outlined.Widgets, "Widgets", onSurfaceColor) { widgetsOpen = true }
+                                    ShortcutGlyph(Icons.Outlined.Apps, "Open app drawer", onSurfaceColor) { drawerOpen = true }
+                                    ShortcutGlyph(Icons.Outlined.Settings, "Open settings", onSurfaceColor) { settingsOpen = true }
                                 }
                             }
                         }
@@ -706,9 +711,14 @@ private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolea
 }
 
 @Composable
-private fun ShortcutGlyph(glyph: String, description: String, tint: Color, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Text(glyph, color = tint, fontSize = 31.sp, fontWeight = FontWeight.Light)
+private fun ShortcutGlyph(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(26.dp)
+        )
     }
 }
 
