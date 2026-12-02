@@ -251,7 +251,7 @@ private fun NoirBlushApp() {
     MaterialTheme(colorScheme = launcherColorScheme) {
         Box(
             Modifier.fillMaxSize()
-                .background(Ink)
+                .background(surfaceColor)
                 .pointerInput(drawerOpen) {
                     var distance = 0f
                     detectVerticalDragGestures(
@@ -430,7 +430,7 @@ private fun NoirBlushApp() {
                                 if (homePageCount > 1) {
                                     Text(
                                         "${homePage + 1} / $homePageCount",
-                                        color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp,
+                                        color = mutedSurfaceColor, fontSize = 9.sp, letterSpacing = 1.5.sp,
                                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -602,7 +602,7 @@ private fun SettingsScreen(
             }
             Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
         }
-        HorizontalDivider(color = Color.DarkGray)
+        HorizontalDivider(color = dividerColor)
         Spacer(Modifier.weight(1f))
         Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = mutedColor, fontSize = 9.sp, letterSpacing = 1.5.sp)
     }
