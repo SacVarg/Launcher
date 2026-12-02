@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -55,9 +57,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -191,6 +197,70 @@ private fun NoirBlushApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences by context.dataStore.data.collectAsState(initial = emptyPreferences())
+    var backupMessage by remember { mutableStateOf("") }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val backupJson = JSONObject()
+                .put("format_version", 1)
+                .put("show_labels", preferences[booleanPreferencesKey("show_labels")] ?: true)
+                .put("show_dock", preferences[booleanPreferencesKey("show_dock")] ?: true)
+                .put("grid_columns", preferences[intPreferencesKey("grid_columns")] ?: 4)
+                .put("icon_size", preferences[intPreferencesKey("icon_size")] ?: 42)
+                .put("theme_mode", preferences[stringPreferencesKey("theme_mode")] ?: "system")
+                .put("favorite_packages", JSONArray((preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()).sorted()))
+                .put("hidden_packages", JSONArray((preferences[stringSetPreferencesKey("hidden_packages")] ?: emptySet()).sorted()))
+
+            scope.launch {
+                backupMessage = try {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("Unable to open destination")
+                        output.use { it.write(backupJson.toString(2).toByteArray(Charsets.UTF_8)) }
+                    }
+                    "Backup exported"
+                } catch (_: Exception) {
+                    "Could not export backup"
+                }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                backupMessage = try {
+                    val rawJson = withContext(Dispatchers.IO) {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("Unable to open backup")
+                        input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    }
+                    val json = JSONObject(rawJson)
+                    require(json.optInt("format_version", 0) == 1) { "Unsupported backup" }
+                    val requestedTheme = json.optString("theme_mode", "system")
+                        .takeIf { it in setOf("system", "light", "dark") } ?: "system"
+
+                    context.dataStore.edit { prefs ->
+                        prefs[booleanPreferencesKey("show_labels")] = json.optBoolean("show_labels", true)
+                        prefs[booleanPreferencesKey("show_dock")] = json.optBoolean("show_dock", true)
+                        prefs[intPreferencesKey("grid_columns")] = json.optInt("grid_columns", 4).coerceIn(3, 6)
+                        prefs[intPreferencesKey("icon_size")] = json.optInt("icon_size", 42).coerceIn(28, 64)
+                        prefs[stringPreferencesKey("theme_mode")] = requestedTheme
+                        prefs[stringSetPreferencesKey("favorite_packages")] = json.readPackageSet("favorite_packages")
+                        prefs[stringSetPreferencesKey("hidden_packages")] = json.readPackageSet("hidden_packages")
+                    }
+                    "Backup restored"
+                } catch (_: Exception) {
+                    "Could not restore backup"
+                }
+            }
+        }
+    }
+
     val showLabels = preferences[booleanPreferencesKey("show_labels")] ?: true
     val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
     val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
@@ -306,6 +376,7 @@ private fun NoirBlushApp() {
                     iconSize = iconSize,
                     themeMode = themeMode,
                     showDock = showDock,
+                    backupMessage = backupMessage,
                     surfaceColor = surfaceColor,
                     onSurfaceColor = onSurfaceColor,
                     mutedColor = mutedSurfaceColor,
@@ -318,6 +389,8 @@ private fun NoirBlushApp() {
                     },
                     onManageHiddenApps = { hiddenAppsOpen = true },
                     onManageWidgets = { widgetsOpen = true },
+                    onExportBackup = { exportBackupLauncher.launch("noir-blush-settings.json") },
+                    onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json")) },
                     onLabelsChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_labels")] = enabled } }
                     },
@@ -610,6 +683,7 @@ private fun SettingsScreen(
     iconSize: Int,
     themeMode: String,
     showDock: Boolean,
+    backupMessage: String,
     surfaceColor: Color,
     onSurfaceColor: Color,
     mutedColor: Color,
@@ -618,6 +692,8 @@ private fun SettingsScreen(
     onShowDockChange: (Boolean) -> Unit,
     onManageHiddenApps: () -> Unit,
     onManageWidgets: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onLabelsChange: (Boolean) -> Unit,
     onGridColumnsChange: (Int) -> Unit,
     onIconSizeChange: (Int) -> Unit,
@@ -710,6 +786,23 @@ private fun SettingsScreen(
             steps = 8,
             colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
         )
+        Spacer(Modifier.height(22.dp))
+        Text("BACKUP & RESTORE", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TextButton(onClick = onExportBackup) { Text("EXPORT", color = Pink) }
+            TextButton(onClick = onImportBackup) { Text("IMPORT", color = Pink) }
+        }
+        Text(
+            "Saves appearance, layout, pinned and hidden app preferences. Android widget bindings are device-specific and are not included.",
+            color = mutedColor, fontSize = 11.sp, lineHeight = 16.sp
+        )
+        if (backupMessage.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(backupMessage, color = onSurfaceColor, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(22.dp))
         Text("ANDROID", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(
@@ -809,6 +902,16 @@ private fun HiddenAppsScreen(
                     HorizontalDivider(color = dividerColor)
                 }
             }
+        }
+    }
+}
+
+private fun JSONObject.readPackageSet(key: String): Set<String> {
+    val array: JSONArray = optJSONArray(key) ?: return emptySet()
+    return buildSet {
+        for (index in 0 until array.length()) {
+            val packageName = array.optString(index)
+            if (packageName.isNotBlank()) add(packageName)
         }
     }
 }
