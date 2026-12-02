@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private val WidgetPink = Color(0xFFF4AFC0)
 private val WidgetInk = Color(0xFF090909)
 private val WidgetMuted = Color(0xFF9C9295)
 
@@ -25,6 +24,7 @@ private val WidgetMuted = Color(0xFF9C9295)
 internal fun WidgetScreen(
     activity: MainActivity,
     widgetId: Int,
+    accentColor: Color,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -48,16 +48,16 @@ internal fun WidgetScreen(
         Modifier.fillMaxSize().background(WidgetInk).padding(horizontal = 22.dp, vertical = 24.dp)
     ) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text("WIDGETS", color = WidgetPink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Text("WIDGETS", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("DONE", color = WidgetPink) }
+            TextButton(onClick = onBack) { Text("DONE", color = accentColor) }
         }
         Spacer(Modifier.height(24.dp))
         Text("A little more space.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(18.dp))
 
         if (provider != null && hostView != null) {
-            Text("ACTIVE WIDGET", color = WidgetPink, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("ACTIVE WIDGET", color = accentColor, fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.height(12.dp))
             AndroidView(
                 factory = { hostView },
@@ -65,7 +65,7 @@ internal fun WidgetScreen(
             )
             Spacer(Modifier.height(12.dp))
             TextButton(onClick = { activity.removeWidget(widgetId) }) {
-                Text("REMOVE WIDGET", color = WidgetPink)
+                Text("REMOVE WIDGET", color = accentColor)
             }
         } else {
             Text(
@@ -77,7 +77,7 @@ internal fun WidgetScreen(
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = { pickerOpen = true },
-            colors = ButtonDefaults.buttonColors(containerColor = WidgetPink, contentColor = WidgetInk)
+            colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WidgetInk)
         ) {
             Text("ADD WIDGET", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
@@ -107,7 +107,7 @@ internal fun WidgetScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { pickerOpen = false }) { Text("CLOSE", color = WidgetPink) }
+                TextButton(onClick = { pickerOpen = false }) { Text("CLOSE", color = accentColor) }
             },
             containerColor = Color(0xFF171315),
             titleContentColor = Color.White
