@@ -214,6 +214,7 @@ private fun NoirBlushApp() {
                 .put("grid_columns", preferences[intPreferencesKey("grid_columns")] ?: 4)
                 .put("icon_size", preferences[intPreferencesKey("icon_size")] ?: 42)
                 .put("theme_mode", preferences[stringPreferencesKey("theme_mode")] ?: "system")
+                .put("accent_palette", preferences[stringPreferencesKey("accent_palette")] ?: "blush")
                 .put("favorite_packages", JSONArray((preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()).sorted()))
                 .put("hidden_packages", JSONArray((preferences[stringSetPreferencesKey("hidden_packages")] ?: emptySet()).sorted()))
 
@@ -247,6 +248,8 @@ private fun NoirBlushApp() {
                     require(json.optInt("format_version", 0) == 1) { "Unsupported backup" }
                     val requestedTheme = json.optString("theme_mode", "system")
                         .takeIf { it in setOf("system", "light", "dark") } ?: "system"
+                    val requestedAccent = json.optString("accent_palette", "blush")
+                        .takeIf { it in setOf("blush", "lavender", "mint", "sky") } ?: "blush"
 
                     context.dataStore.edit { prefs ->
                         prefs[booleanPreferencesKey("show_labels")] = json.optBoolean("show_labels", true)
@@ -254,6 +257,7 @@ private fun NoirBlushApp() {
                         prefs[intPreferencesKey("grid_columns")] = json.optInt("grid_columns", 4).coerceIn(3, 6)
                         prefs[intPreferencesKey("icon_size")] = json.optInt("icon_size", 42).coerceIn(28, 64)
                         prefs[stringPreferencesKey("theme_mode")] = requestedTheme
+                        prefs[stringPreferencesKey("accent_palette")] = requestedAccent
                         prefs[stringSetPreferencesKey("favorite_packages")] = json.readPackageSet("favorite_packages")
                         prefs[stringSetPreferencesKey("hidden_packages")] = json.readPackageSet("hidden_packages")
                     }
@@ -272,6 +276,13 @@ private fun NoirBlushApp() {
     val hiddenPackages = preferences[stringSetPreferencesKey("hidden_packages")] ?: emptySet()
     val showDock = preferences[booleanPreferencesKey("show_dock")] ?: true
     val themeMode = preferences[stringPreferencesKey("theme_mode")] ?: "system"
+    val accentPalette = preferences[stringPreferencesKey("accent_palette")] ?: "blush"
+    val accentColor = when (accentPalette) {
+        "lavender" -> Color(0xFFC7B5E5)
+        "mint" -> Color(0xFFB9D8C4)
+        "sky" -> Color(0xFFB9D7E8)
+        else -> Pink
+    }
     val systemDark = isSystemInDarkTheme()
     val darkMode = when (themeMode) {
         "light" -> false
@@ -340,9 +351,9 @@ private fun NoirBlushApp() {
     val appsOnPage = pinnedApps.drop(homePage * 4).take(4)
 
     val launcherColorScheme = if (darkMode) {
-        darkColorScheme(primary = Pink, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
+        darkColorScheme(primary = accentColor, tertiary = accentColor, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
     } else {
-        lightColorScheme(primary = Ink, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
+        lightColorScheme(primary = Ink, tertiary = accentColor, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
     }
 
     MaterialTheme(colorScheme = launcherColorScheme) {
@@ -388,7 +399,7 @@ private fun NoirBlushApp() {
                 )
 
                 widgetsOpen -> (context as? MainActivity)?.let { activity ->
-                    WidgetScreen(activity = activity, widgetId = widgetId, onBack = { widgetsOpen = false })
+                    WidgetScreen(activity = activity, widgetId = widgetId, accentColor = accentColor, onBack = { widgetsOpen = false })
                 }
 
                 settingsOpen -> SettingsScreen(
@@ -396,6 +407,7 @@ private fun NoirBlushApp() {
                     gridColumns = gridColumns,
                     iconSize = iconSize,
                     themeMode = themeMode,
+                    accentPalette = accentPalette,
                     showDock = showDock,
                     backupMessage = backupMessage,
                     surfaceColor = surfaceColor,
@@ -404,6 +416,9 @@ private fun NoirBlushApp() {
                     dividerColor = dividerColor,
                     onThemeModeChange = { mode ->
                         scope.launch { context.dataStore.edit { it[stringPreferencesKey("theme_mode")] = mode } }
+                    },
+                    onAccentPaletteChange = { palette ->
+                        scope.launch { context.dataStore.edit { it[stringPreferencesKey("accent_palette")] = palette } }
                     },
                     onShowDockChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_dock")] = enabled } }
@@ -429,9 +444,9 @@ private fun NoirBlushApp() {
                     Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 22.dp, vertical = 26.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("APPLICATIONS", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                        Text("APPLICATIONS", color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { drawerOpen = false }) { Text("CLOSE", color = Pink) }
+                        TextButton(onClick = { drawerOpen = false }) { Text("CLOSE", color = MaterialTheme.colorScheme.tertiary) }
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
@@ -443,9 +458,9 @@ private fun NoirBlushApp() {
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = onSurfaceColor,
                             unfocusedTextColor = onSurfaceColor,
-                            focusedBorderColor = Pink,
+                            focusedBorderColor = MaterialTheme.colorScheme.tertiary,
                             unfocusedBorderColor = dividerColor,
-                            cursorColor = Pink
+                            cursorColor = MaterialTheme.colorScheme.tertiary
                         )
                     )
                     Spacer(Modifier.height(14.dp))
@@ -506,7 +521,7 @@ private fun NoirBlushApp() {
                         .combinedClickable(onClick = {}, onLongClick = { settingsOpen = true })
                 ) {
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().background(Pink)
+                        Modifier.weight(1f).fillMaxHeight().background(accentColor)
                             .padding(start = 22.dp, top = 34.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -535,7 +550,7 @@ private fun NoirBlushApp() {
                                     HomeWidgetSurface(activity = activity, widgetId = widgetId)
                                 }
                             } else {
-                                Text("●  THE NOVA SETUP", color = Pink, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                                Text("●  THE NOVA SETUP", color = MaterialTheme.colorScheme.tertiary, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(24.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     repeat(8) { index ->
@@ -658,7 +673,7 @@ private fun AppTile(
             Spacer(Modifier.height(6.dp))
             Text(
                 app.label + if (isPinned) "  ★" else "",
-                color = if (isPinned) Pink else labelColor,
+                color = if (isPinned) MaterialTheme.colorScheme.tertiary else labelColor,
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 textAlign = TextAlign.Center,
@@ -703,6 +718,7 @@ private fun SettingsScreen(
     gridColumns: Int,
     iconSize: Int,
     themeMode: String,
+    accentPalette: String,
     showDock: Boolean,
     backupMessage: String,
     surfaceColor: Color,
@@ -710,6 +726,7 @@ private fun SettingsScreen(
     mutedColor: Color,
     dividerColor: Color,
     onThemeModeChange: (String) -> Unit,
+    onAccentPaletteChange: (String) -> Unit,
     onShowDockChange: (Boolean) -> Unit,
     onManageHiddenApps: () -> Unit,
     onManageWidgets: () -> Unit,
@@ -727,14 +744,14 @@ private fun SettingsScreen(
             .padding(horizontal = 24.dp, vertical = 20.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SETTINGS", color = Pink, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+            Text("SETTINGS", color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("DONE", color = Pink) }
+            TextButton(onClick = onBack) { Text("DONE", color = MaterialTheme.colorScheme.tertiary) }
         }
         Spacer(Modifier.height(18.dp))
         Text("Make it yours.", color = onSurfaceColor, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(26.dp))
-        Text("APPEARANCE", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("APPEARANCE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("system" to "SYSTEM", "light" to "LIGHT", "dark" to "DARK").forEach { (mode, label) ->
                 FilterChip(
@@ -742,14 +759,38 @@ private fun SettingsScreen(
                     onClick = { onThemeModeChange(mode) },
                     label = { Text(label, fontSize = 10.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Pink,
+                        selectedContainerColor = MaterialTheme.colorScheme.tertiary,
                         selectedLabelColor = Ink,
                         labelColor = onSurfaceColor
                     )
                 )
             }
         }
-        Text("HOME SCREEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Spacer(Modifier.height(6.dp))
+        Text("ACCENT PALETTE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                "blush" to "BLUSH",
+                "lavender" to "LAVENDER",
+                "mint" to "MINT",
+                "sky" to "SKY"
+            ).forEach { (palette, label) ->
+                FilterChip(
+                    selected = accentPalette == palette,
+                    onClick = { onAccentPaletteChange(palette) },
+                    label = { Text(label, fontSize = 9.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.tertiary,
+                        selectedLabelColor = Ink,
+                        labelColor = onSurfaceColor
+                    )
+                )
+            }
+        }
+        Text("HOME SCREEN", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Home controls", color = onSurfaceColor, fontSize = 15.sp)
@@ -766,7 +807,7 @@ private fun SettingsScreen(
                 Text("Hidden applications", color = onSurfaceColor, fontSize = 15.sp)
                 Text("Choose which apps appear in the drawer", color = mutedColor, fontSize = 12.sp)
             }
-            Text("MANAGE", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("MANAGE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 1.sp)
         }
         HorizontalDivider(color = dividerColor)
         Row(
@@ -777,10 +818,10 @@ private fun SettingsScreen(
                 Text("Home-screen widget", color = onSurfaceColor, fontSize = 15.sp)
                 Text("Add, configure or remove the hosted widget", color = mutedColor, fontSize = 12.sp)
             }
-            Text("MANAGE", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("MANAGE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 1.sp)
         }
         HorizontalDivider(color = dividerColor)
-        Text("APP DRAWER", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("APP DRAWER", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("App labels", color = onSurfaceColor, fontSize = 15.sp)
@@ -796,7 +837,7 @@ private fun SettingsScreen(
             onValueChange = { onGridColumnsChange(it.toInt()) },
             valueRange = 3f..6f,
             steps = 2,
-            colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
+            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.tertiary, activeTrackColor = MaterialTheme.colorScheme.tertiary)
         )
         Spacer(Modifier.height(8.dp))
         Text("ICON SIZE  ·  $iconSize DP", color = onSurfaceColor, fontSize = 13.sp)
@@ -805,16 +846,16 @@ private fun SettingsScreen(
             onValueChange = { onIconSizeChange(it.toInt()) },
             valueRange = 28f..64f,
             steps = 8,
-            colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
+            colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.tertiary, activeTrackColor = MaterialTheme.colorScheme.tertiary)
         )
         Spacer(Modifier.height(22.dp))
-        Text("BACKUP & RESTORE", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("BACKUP & RESTORE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TextButton(onClick = onExportBackup) { Text("EXPORT", color = Pink) }
-            TextButton(onClick = onImportBackup) { Text("IMPORT", color = Pink) }
+            TextButton(onClick = onExportBackup) { Text("EXPORT", color = MaterialTheme.colorScheme.tertiary) }
+            TextButton(onClick = onImportBackup) { Text("IMPORT", color = MaterialTheme.colorScheme.tertiary) }
         }
         Text(
             "Saves appearance, layout, pinned and hidden app preferences. Android widget bindings are device-specific and are not included.",
@@ -825,7 +866,7 @@ private fun SettingsScreen(
             Text(backupMessage, color = onSurfaceColor, fontSize = 11.sp)
         }
         Spacer(Modifier.height(22.dp))
-        Text("ANDROID", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("ANDROID", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onSetDefault).padding(vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -834,7 +875,7 @@ private fun SettingsScreen(
                 Text("Set as default launcher", color = onSurfaceColor, fontSize = 15.sp)
                 Text("Choose NOIR / BLUSH as your Home app", color = mutedColor, fontSize = 12.sp)
             }
-            Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("OPEN", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 1.sp)
         }
         HorizontalDivider(color = dividerColor)
         Spacer(Modifier.height(24.dp))
@@ -862,9 +903,9 @@ private fun HiddenAppsScreen(
         Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 22.dp, vertical = 24.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("HIDDEN APPS", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Text("HIDDEN APPS", color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("DONE", color = Pink) }
+            TextButton(onClick = onBack) { Text("DONE", color = MaterialTheme.colorScheme.tertiary) }
         }
         Spacer(Modifier.height(20.dp))
         Text("Keep the drawer quiet.", color = onSurfaceColor, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -880,13 +921,13 @@ private fun HiddenAppsScreen(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = onSurfaceColor,
                 unfocusedTextColor = onSurfaceColor,
-                focusedBorderColor = Pink,
+                focusedBorderColor = MaterialTheme.colorScheme.tertiary,
                 unfocusedBorderColor = dividerColor,
-                cursorColor = Pink
+                cursorColor = MaterialTheme.colorScheme.tertiary
             )
         )
         Spacer(Modifier.height(10.dp))
-        Text("${hiddenPackages.size} HIDDEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("${hiddenPackages.size} HIDDEN", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         if (filteredApps.isEmpty()) {
             Box(
                 Modifier.weight(1f).fillMaxWidth(),
