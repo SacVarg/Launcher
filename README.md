@@ -1,6 +1,6 @@
 # NOIR / BLUSH Launcher
 
-A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink and near-black visual language inspired by the supplied design reference.
+A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink and near-black visual language based on the supplied reference.
 
 ## Current implementation
 
@@ -9,11 +9,16 @@ A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink an
 - Installed-app discovery and alphabetical sorting
 - Searchable app drawer with a configurable 3–6 column icon grid
 - Configurable app icon size and app-label visibility
+- Long-press an app in the drawer to pin or unpin it on the home screen
+- Swipe horizontally through pages of pinned shortcuts
+- Swipe up to open the app drawer
+- Long-press the home surface to open settings
 - Live date/time display
-- Persistent drawer preferences using Preferences DataStore
+- Persistent preferences and pinned apps using Preferences DataStore
 - Android RoleManager prompt to request the default Home role on Android 10+
 - Custom adaptive launcher icon and branded system bars
 - GitHub Actions debug APK workflow
+- Optional release APK build, with signing credentials read from GitHub Secrets
 
 ## Build requirements
 
@@ -22,7 +27,7 @@ A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink an
 - Android SDK Platform 35
 - Android Build Tools 35.0.0
 
-Open this repository in Android Studio and sync Gradle. The CI workflow uses Gradle 8.9.
+Open this repository in Android Studio and sync Gradle. CI uses Gradle 8.9.
 
 ## Build from a terminal
 
@@ -40,6 +45,19 @@ The debug APK is generated at:
 
 The workflow at `.github/workflows/android-build.yml` runs on pushes to `main` or `master`, and can also be started manually from the Actions tab. It installs the required Android SDK packages, builds the debug APK, and uploads `noir-blush-debug-apk` as a workflow artifact.
 
+### Optional release build
+
+From **Actions → Android CI → Run workflow**, enable **Also build a release APK**. Without signing secrets, the release output is unsigned and is suitable only for local testing.
+
+To sign releases, add these repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded JKS/keystore file
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password
+- `ANDROID_KEY_ALIAS`: key alias
+- `ANDROID_KEY_PASSWORD`: key password
+
+The workflow passes these values only through the job environment. No signing key or password belongs in the repository. The release artifact is uploaded as `noir-blush-release-apk`.
+
 ## Install and set as Home
 
 1. Download the APK from a successful **Android CI** workflow run.
@@ -55,7 +73,7 @@ The workflow at `.github/workflows/android-build.yml` runs on pushes to `main` o
 
 ## Android limitations and development roadmap
 
-Android restricts silently expanding the notification shade and locking the display for ordinary apps. These actions are not claimed as implemented. Native home-screen widget hosting, multi-page drag/drop layouts, wallpaper selection, icon-pack integration, advanced gesture configuration, backup/restore and release signing are not yet implemented. The current app is an early functional foundation, not a production-complete launcher.
+Android restricts silently expanding the notification shade and locking the display for ordinary apps. These actions are not claimed as implemented. Native home-screen widget hosting, drag/drop shortcut positioning, wallpaper selection, icon-pack integration, configurable gesture mapping, backup/restore and wider theme selection are not yet implemented. The current app is an early functional foundation, not a production-complete launcher.
 
 ## License
 
