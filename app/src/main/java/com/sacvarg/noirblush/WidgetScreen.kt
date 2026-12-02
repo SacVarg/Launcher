@@ -24,7 +24,9 @@ private val WidgetMuted = Color(0xFF9C9295)
 internal fun WidgetScreen(
     activity: MainActivity,
     widgetId: Int,
+    widgetHeightDp: Int,
     accentColor: Color,
+    onHeightChange: (Int) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -59,11 +61,26 @@ internal fun WidgetScreen(
         if (provider != null && hostView != null) {
             Text("ACTIVE WIDGET", color = accentColor, fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(Modifier.height(12.dp))
-            AndroidView(
-                factory = { hostView },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 360.dp)
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val widthDp = maxWidth.value
+                LaunchedEffect(hostView, widthDp, widgetHeightDp) {
+                    activity.updateHostedWidgetSize(hostView, widthDp, widgetHeightDp)
+                }
+                AndroidView(
+                    factory = { hostView },
+                    modifier = Modifier.fillMaxWidth().height(widgetHeightDp.coerceIn(100, 360).dp)
+                )
+            }
             Spacer(Modifier.height(12.dp))
+            Text("WIDGET HEIGHT  ·  $widgetHeightDp DP", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp)
+            Slider(
+                value = widgetHeightDp.toFloat(),
+                onValueChange = { onHeightChange(it.toInt()) },
+                valueRange = 100f..360f,
+                steps = 12,
+                colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
+            )
+            Spacer(Modifier.height(8.dp))
             TextButton(onClick = { activity.removeWidget(widgetId) }) {
                 Text("REMOVE WIDGET", color = accentColor)
             }
