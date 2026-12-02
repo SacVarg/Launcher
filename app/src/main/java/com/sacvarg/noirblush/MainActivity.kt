@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -342,8 +346,25 @@ private fun NoirBlushApp() {
     }
 
     MaterialTheme(colorScheme = launcherColorScheme) {
+        SideEffect {
+            (context as? ComponentActivity)?.window?.let { window ->
+                @Suppress("DEPRECATION")
+                run {
+                    window.decorView.systemUiVisibility = if (darkMode) {
+                        0
+                    } else {
+                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    }
+                }
+                window.statusBarColor = surfaceColor.toArgb()
+                window.navigationBarColor = surfaceColor.toArgb()
+            }
+        }
+
         Box(
-            Modifier.fillMaxSize().background(surfaceColor)
+            Modifier.fillMaxSize()
+                .background(surfaceColor)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             when {
                 hiddenAppsOpen -> HiddenAppsScreen(
