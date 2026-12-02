@@ -23,6 +23,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -188,6 +190,8 @@ private fun NoirBlushApp() {
     val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
     val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
     val favoritePackages = preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()
+    val hiddenPackages = preferences[stringSetPreferencesKey("hidden_packages")] ?: emptySet()
+    val showDock = preferences[booleanPreferencesKey("show_dock")] ?: true
     val themeMode = preferences[stringPreferencesKey("theme_mode")] ?: "system"
     val systemDark = isSystemInDarkTheme()
     val darkMode = when (themeMode) {
@@ -204,6 +208,7 @@ private fun NoirBlushApp() {
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var widgetsOpen by remember { mutableStateOf(false) }
+    var hiddenAppsOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var homePage by remember { mutableStateOf(0) }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
@@ -237,7 +242,7 @@ private fun NoirBlushApp() {
         SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(now)).uppercase(Locale.getDefault())
     }
     val day = remember(now) { SimpleDateFormat("dd", Locale.getDefault()).format(Date(now)) }
-    val visibleApps = remember(apps, search) { apps.filter { it.label.contains(search, ignoreCase = true) } }
+    val visibleApps = remember(apps, search, hiddenPackages) { apps.filter { it.packageName !in hiddenPackages && it.label.contains(search, ignoreCase = true) } }
     val pinnedApps = remember(apps, favoritePackages) { apps.filter { it.packageName in favoritePackages } }
     val homePageCount = maxOf(1, (pinnedApps.size + 3) / 4)
     LaunchedEffect(homePageCount) { homePage = homePage.coerceIn(0, homePageCount - 1) }
@@ -254,6 +259,26 @@ private fun NoirBlushApp() {
             Modifier.fillMaxSize().background(surfaceColor)
         ) {
             when {
+                hiddenAppsOpen -> HiddenAppsScreen(
+                    apps = apps,
+                    hiddenPackages = hiddenPackages,
+                    surfaceColor = surfaceColor,
+                    onSurfaceColor = onSurfaceColor,
+                    mutedColor = mutedSurfaceColor,
+                    dividerColor = dividerColor,
+                    onToggleHidden = { packageName ->
+                        scope.launch {
+                            context.dataStore.edit { prefs ->
+                                val key = stringSetPreferencesKey("hidden_packages")
+                                val updated = (prefs[key] ?: emptySet()).toMutableSet()
+                                if (!updated.add(packageName)) updated.remove(packageName)
+                                prefs[key] = updated
+                            }
+                        }
+                    },
+                    onBack = { hiddenAppsOpen = false }
+                )
+
                 widgetsOpen -> (context as? MainActivity)?.let { activity ->
                     WidgetScreen(activity = activity, widgetId = widgetId, onBack = { widgetsOpen = false })
                 }
@@ -263,6 +288,7 @@ private fun NoirBlushApp() {
                     gridColumns = gridColumns,
                     iconSize = iconSize,
                     themeMode = themeMode,
+                    showDock = showDock,
                     surfaceColor = surfaceColor,
                     onSurfaceColor = onSurfaceColor,
                     mutedColor = mutedSurfaceColor,
@@ -270,6 +296,11 @@ private fun NoirBlushApp() {
                     onThemeModeChange = { mode ->
                         scope.launch { context.dataStore.edit { it[stringPreferencesKey("theme_mode")] = mode } }
                     },
+                    onShowDockChange = { enabled ->
+                        scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_dock")] = enabled } }
+                    },
+                    onManageHiddenApps = { hiddenAppsOpen = true },
+                    onManageWidgets = { widgetsOpen = true },
                     onLabelsChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_labels")] = enabled } }
                     },
@@ -443,10 +474,12 @@ private fun NoirBlushApp() {
                                     )
                                 }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("▦", "Widgets", onSurfaceColor) { widgetsOpen = true }
-                                ShortcutGlyph("⌕", "Open app drawer", onSurfaceColor) { drawerOpen = true }
-                                ShortcutGlyph("≡", "Open settings", onSurfaceColor) { settingsOpen = true }
+                            if (showDock) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    ShortcutGlyph("▦", "Widgets", onSurfaceColor) { widgetsOpen = true }
+                                    ShortcutGlyph("⌕", "Open app drawer", onSurfaceColor) { drawerOpen = true }
+                                    ShortcutGlyph("≡", "Open settings", onSurfaceColor) { settingsOpen = true }
+                                }
                             }
                         }
                     }
@@ -559,18 +592,26 @@ private fun SettingsScreen(
     gridColumns: Int,
     iconSize: Int,
     themeMode: String,
+    showDock: Boolean,
     surfaceColor: Color,
     onSurfaceColor: Color,
     mutedColor: Color,
     dividerColor: Color,
     onThemeModeChange: (String) -> Unit,
+    onShowDockChange: (Boolean) -> Unit,
+    onManageHiddenApps: () -> Unit,
+    onManageWidgets: () -> Unit,
     onLabelsChange: (Boolean) -> Unit,
     onGridColumnsChange: (Int) -> Unit,
     onIconSizeChange: (Int) -> Unit,
     onSetDefault: () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    Column(
+        Modifier.fillMaxSize().background(surfaceColor)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SETTINGS", color = Pink, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -594,6 +635,37 @@ private fun SettingsScreen(
                 )
             }
         }
+        Text("HOME SCREEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Home controls", color = onSurfaceColor, fontSize = 15.sp)
+                Text("Show widget, apps and settings shortcuts", color = mutedColor, fontSize = 12.sp)
+            }
+            Switch(checked = showDock, onCheckedChange = onShowDockChange)
+        }
+        HorizontalDivider(color = dividerColor)
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onManageHiddenApps).padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Hidden applications", color = onSurfaceColor, fontSize = 15.sp)
+                Text("Choose which apps appear in the drawer", color = mutedColor, fontSize = 12.sp)
+            }
+            Text("MANAGE", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+        HorizontalDivider(color = dividerColor)
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onManageWidgets).padding(vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Home-screen widget", color = onSurfaceColor, fontSize = 15.sp)
+                Text("Add, configure or remove the hosted widget", color = mutedColor, fontSize = 12.sp)
+            }
+            Text("MANAGE", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+        HorizontalDivider(color = dividerColor)
         Text("APP DRAWER", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -636,6 +708,83 @@ private fun SettingsScreen(
         HorizontalDivider(color = dividerColor)
         Spacer(Modifier.weight(1f))
         Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = mutedColor, fontSize = 9.sp, letterSpacing = 1.5.sp)
+    }
+}
+
+@Composable
+private fun HiddenAppsScreen(
+    apps: List<LaunchableApp>,
+    hiddenPackages: Set<String>,
+    surfaceColor: Color,
+    onSurfaceColor: Color,
+    mutedColor: Color,
+    dividerColor: Color,
+    onToggleHidden: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    var search by remember { mutableStateOf("") }
+    val filteredApps = remember(apps, search) {
+        apps.filter { it.label.contains(search, ignoreCase = true) }
+    }
+
+    Column(
+        Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 22.dp, vertical = 24.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("HIDDEN APPS", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("DONE", color = Pink) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Keep the drawer quiet.", color = onSurfaceColor, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Hidden apps stay installed and can still be opened from pinned shortcuts.", color = mutedColor, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Find an app", color = mutedColor) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = onSurfaceColor,
+                unfocusedTextColor = onSurfaceColor,
+                focusedBorderColor = Pink,
+                unfocusedBorderColor = dividerColor,
+                cursorColor = Pink
+            )
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("${hiddenPackages.size} HIDDEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            items(filteredApps, key = { it.packageName }) { app ->
+                val bitmap = remember(app.packageName) { app.icon.toBitmapImage() }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = BitmapPainter(bitmap),
+                        contentDescription = app.label,
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(app.label, color = onSurfaceColor, fontSize = 14.sp)
+                        Text(app.packageName, color = mutedColor, fontSize = 9.sp, maxLines = 1)
+                    }
+                    Switch(
+                        checked = app.packageName in hiddenPackages,
+                        onCheckedChange = { onToggleHidden(app.packageName) }
+                    )
+                }
+                HorizontalDivider(color = dividerColor)
+            }
+        }
     }
 }
 
