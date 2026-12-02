@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +43,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.lifecycleScope
@@ -186,6 +187,17 @@ private fun NoirBlushApp() {
     val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
     val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
     val favoritePackages = preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()
+    val themeMode = preferences[stringPreferencesKey("theme_mode")] ?: "system"
+    val systemDark = isSystemInDarkTheme()
+    val darkMode = when (themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> systemDark
+    }
+    val surfaceColor = if (darkMode) Ink else Color(0xFFF8F2F4)
+    val onSurfaceColor = if (darkMode) Color.White else Ink
+    val mutedSurfaceColor = if (darkMode) Muted else Color(0xFF6D6266)
+    val dividerColor = if (darkMode) Color.DarkGray else Color(0xFFDED2D6)
     val widgetId = preferences[intPreferencesKey("widget_id")] ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
     var drawerOpen by remember { mutableStateOf(false) }
@@ -230,7 +242,13 @@ private fun NoirBlushApp() {
     LaunchedEffect(homePageCount) { homePage = homePage.coerceIn(0, homePageCount - 1) }
     val appsOnPage = pinnedApps.drop(homePage * 4).take(4)
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Pink, background = Ink, surface = Ink)) {
+    val launcherColorScheme = if (darkMode) {
+        darkColorScheme(primary = Pink, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
+    } else {
+        lightColorScheme(primary = Ink, background = surfaceColor, surface = surfaceColor, onSurface = onSurfaceColor)
+    }
+
+    MaterialTheme(colorScheme = launcherColorScheme) {
         Box(
             Modifier.fillMaxSize()
                 .background(Ink)
@@ -256,6 +274,14 @@ private fun NoirBlushApp() {
                     showLabels = showLabels,
                     gridColumns = gridColumns,
                     iconSize = iconSize,
+                    themeMode = themeMode,
+                    surfaceColor = surfaceColor,
+                    onSurfaceColor = onSurfaceColor,
+                    mutedColor = mutedSurfaceColor,
+                    dividerColor = dividerColor,
+                    onThemeModeChange = { mode ->
+                        scope.launch { context.dataStore.edit { it[stringPreferencesKey("theme_mode")] = mode } }
+                    },
                     onLabelsChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_labels")] = enabled } }
                     },
@@ -270,7 +296,7 @@ private fun NoirBlushApp() {
                 )
 
                 drawerOpen -> Column(
-                    Modifier.fillMaxSize().background(Ink).padding(horizontal = 22.dp, vertical = 26.dp)
+                    Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 22.dp, vertical = 26.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("APPLICATIONS", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
@@ -283,12 +309,12 @@ private fun NoirBlushApp() {
                         onValueChange = { search = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("Search apps", color = Muted) },
+                        placeholder = { Text("Search apps", color = mutedSurfaceColor) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = onSurfaceColor,
+                            unfocusedTextColor = onSurfaceColor,
                             focusedBorderColor = Pink,
-                            unfocusedBorderColor = Color.DarkGray,
+                            unfocusedBorderColor = dividerColor,
                             cursorColor = Pink
                         )
                     )
@@ -297,7 +323,7 @@ private fun NoirBlushApp() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 if (apps.isEmpty()) "NO LAUNCHABLE APPS FOUND" else "NO MATCHING APPS",
-                                color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp
+                                color = mutedSurfaceColor, fontSize = 11.sp, letterSpacing = 1.5.sp
                             )
                         }
                     } else {
@@ -314,6 +340,7 @@ private fun NoirBlushApp() {
                                     iconSize = iconSize,
                                     showLabel = showLabels,
                                     isPinned = app.packageName in favoritePackages,
+                                    labelColor = onSurfaceColor,
                                     onClick = {
                                         context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
                                     },
@@ -354,7 +381,7 @@ private fun NoirBlushApp() {
                         }
                     }
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().background(Ink)
+                        Modifier.weight(1f).fillMaxHeight().background(surfaceColor)
                             .padding(horizontal = 18.dp, vertical = 30.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -363,11 +390,11 @@ private fun NoirBlushApp() {
                             Spacer(Modifier.height(24.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 repeat(8) { index ->
-                                    Box(Modifier.weight(1f).height(3.dp).background(if (index < 5) Color.White else Color.DarkGray))
+                                    Box(Modifier.weight(1f).height(3.dp).background(if (index < 5) onSurfaceColor else dividerColor))
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Text("A QUIETER WAY TO BEGIN.", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                            Text("A QUIETER WAY TO BEGIN.", color = mutedSurfaceColor, fontSize = 9.sp, letterSpacing = 1.sp)
                         }
                         Column(
                             Modifier.pointerInput(homePage, homePageCount) {
@@ -386,7 +413,7 @@ private fun NoirBlushApp() {
                             if (pinnedApps.isEmpty()) {
                                 Text(
                                     "LONG-PRESS AN APP TO PIN IT",
-                                    color = Muted, fontSize = 9.sp, letterSpacing = 1.sp,
+                                    color = mutedSurfaceColor, fontSize = 9.sp, letterSpacing = 1.sp,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                                 )
@@ -394,7 +421,7 @@ private fun NoirBlushApp() {
                                 appsOnPage.chunked(2).forEach { pair ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                         pair.forEach { app ->
-                                            PinnedAppAction(app = app, iconSize = iconSize, showLabel = showLabels) {
+                                            PinnedAppAction(app = app, iconSize = iconSize, showLabel = showLabels, labelColor = onSurfaceColor) {
                                                 context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
                                             }
                                         }
@@ -409,9 +436,9 @@ private fun NoirBlushApp() {
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("▦", "Widgets") { widgetsOpen = true }
-                                ShortcutGlyph("⌕", "Open app drawer") { drawerOpen = true }
-                                ShortcutGlyph("≡", "Open settings") { settingsOpen = true }
+                                ShortcutGlyph("▦", "Widgets", onSurfaceColor) { widgetsOpen = true }
+                                ShortcutGlyph("⌕", "Open app drawer", onSurfaceColor) { drawerOpen = true }
+                                ShortcutGlyph("≡", "Open settings", onSurfaceColor) { settingsOpen = true }
                             }
                         }
                     }
@@ -421,7 +448,7 @@ private fun NoirBlushApp() {
             if (!drawerOpen && !settingsOpen) {
                 Text(
                     "HOLD FOR SETTINGS  ·  SWIPE UP FOR APPS",
-                    color = Color(0xFF756D70), fontSize = 8.sp, letterSpacing = 1.2.sp,
+                    color = mutedSurfaceColor, fontSize = 8.sp, letterSpacing = 1.2.sp,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                 )
             }
@@ -436,6 +463,7 @@ private fun AppTile(
     iconSize: Int,
     showLabel: Boolean,
     isPinned: Boolean,
+    labelColor: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -455,7 +483,7 @@ private fun AppTile(
             Spacer(Modifier.height(6.dp))
             Text(
                 app.label + if (isPinned) "  ★" else "",
-                color = if (isPinned) Pink else Color.White,
+                color = if (isPinned) Pink else labelColor,
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 textAlign = TextAlign.Center,
@@ -466,7 +494,7 @@ private fun AppTile(
 }
 
 @Composable
-private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolean, onClick: () -> Unit) {
+private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolean, labelColor: Color, onClick: () -> Unit) {
     val iconBitmap = remember(app.packageName) { app.icon.toBitmapImage() }
     Column(
         Modifier.widthIn(min = 52.dp, max = 100.dp).clickable(onClick = onClick).padding(4.dp),
@@ -480,7 +508,7 @@ private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolea
         if (showLabel) {
             Spacer(Modifier.height(4.dp))
             Text(
-                app.label, color = Color.White, fontSize = 9.sp, lineHeight = 11.sp,
+                app.label, color = labelColor, fontSize = 9.sp, lineHeight = 11.sp,
                 textAlign = TextAlign.Center, maxLines = 1
             )
         }
@@ -488,9 +516,9 @@ private fun PinnedAppAction(app: LaunchableApp, iconSize: Int, showLabel: Boolea
 }
 
 @Composable
-private fun ShortcutGlyph(glyph: String, description: String, onClick: () -> Unit) {
+private fun ShortcutGlyph(glyph: String, description: String, tint: Color, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
-        Text(glyph, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Light)
+        Text(glyph, color = tint, fontSize = 31.sp, fontWeight = FontWeight.Light)
     }
 }
 
@@ -499,32 +527,53 @@ private fun SettingsScreen(
     showLabels: Boolean,
     gridColumns: Int,
     iconSize: Int,
+    themeMode: String,
+    surfaceColor: Color,
+    onSurfaceColor: Color,
+    mutedColor: Color,
+    dividerColor: Color,
+    onThemeModeChange: (String) -> Unit,
     onLabelsChange: (Boolean) -> Unit,
     onGridColumnsChange: (Int) -> Unit,
     onIconSizeChange: (Int) -> Unit,
     onSetDefault: () -> Unit,
     onBack: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 20.dp)) {
+    Column(Modifier.fillMaxSize().background(surfaceColor).padding(horizontal = 24.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SETTINGS", color = Pink, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("DONE", color = Pink) }
         }
         Spacer(Modifier.height(18.dp))
-        Text("Make it yours.", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text("Make it yours.", color = onSurfaceColor, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(26.dp))
+        Text("APPEARANCE", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("system" to "SYSTEM", "light" to "LIGHT", "dark" to "DARK").forEach { (mode, label) ->
+                FilterChip(
+                    selected = themeMode == mode,
+                    onClick = { onThemeModeChange(mode) },
+                    label = { Text(label, fontSize = 10.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Pink,
+                        selectedLabelColor = Ink,
+                        labelColor = onSurfaceColor
+                    )
+                )
+            }
+        }
         Text("APP DRAWER", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("App labels", color = Color.White, fontSize = 15.sp)
-                Text("Show names under app icons", color = Muted, fontSize = 12.sp)
+                Text("App labels", color = onSurfaceColor, fontSize = 15.sp)
+                Text("Show names under app icons", color = mutedColor, fontSize = 12.sp)
             }
             Switch(checked = showLabels, onCheckedChange = onLabelsChange)
         }
-        HorizontalDivider(color = Color.DarkGray)
+        HorizontalDivider(color = dividerColor)
         Spacer(Modifier.height(16.dp))
-        Text("GRID COLUMNS  ·  $gridColumns", color = Color.White, fontSize = 13.sp)
+        Text("GRID COLUMNS  ·  $gridColumns", color = onSurfaceColor, fontSize = 13.sp)
         Slider(
             value = gridColumns.toFloat(),
             onValueChange = { onGridColumnsChange(it.toInt()) },
@@ -533,7 +582,7 @@ private fun SettingsScreen(
             colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
         )
         Spacer(Modifier.height(8.dp))
-        Text("ICON SIZE  ·  $iconSize DP", color = Color.White, fontSize = 13.sp)
+        Text("ICON SIZE  ·  $iconSize DP", color = onSurfaceColor, fontSize = 13.sp)
         Slider(
             value = iconSize.toFloat(),
             onValueChange = { onIconSizeChange(it.toInt()) },
@@ -548,14 +597,14 @@ private fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Set as default launcher", color = Color.White, fontSize = 15.sp)
-                Text("Choose NOIR / BLUSH as your Home app", color = Muted, fontSize = 12.sp)
+                Text("Set as default launcher", color = onSurfaceColor, fontSize = 15.sp)
+                Text("Choose NOIR / BLUSH as your Home app", color = mutedColor, fontSize = 12.sp)
             }
             Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
         }
         HorizontalDivider(color = Color.DarkGray)
         Spacer(Modifier.weight(1f))
-        Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+        Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = mutedColor, fontSize = 9.sp, letterSpacing = 1.5.sp)
     }
 }
 
