@@ -1,43 +1,57 @@
 # NOIR / BLUSH Launcher
 
-A Kotlin + Jetpack Compose Android home launcher with an editorial blush-pink and near-black visual language based on the supplied reference.
+A minimalist Android HOME launcher built with Kotlin and Jetpack Compose. Its visual language follows the supplied reference: an editorial blush/black split, oversized date and time typography, restrained outlined icons and generous negative space.
 
 ## Current implementation
 
-- Android HOME and DEFAULT intent filters so Android can offer it as a Home app
-- Package visibility query for installed launchable activities
-- Installed-app discovery, alphabetical sorting and instant name search
-- App drawer with a configurable 3–6 column icon grid
-- Configurable app icon size and app-label visibility
-- Long-press an app in the drawer to pin or unpin it on the home screen
-- Swipe horizontally through pages of pinned shortcuts (four shortcuts per page)
-- Swipe up to open the app drawer; swipe down to close it
-- Long-press the home surface to open settings
-- Live date/time display
-- System, light and dark appearance modes with a persistent selection
-- Persistent preferences and pinned apps using Preferences DataStore
-- Native Android widget provider discovery, bind-consent and configuration flow
-- Hosts the selected Android widget view on the home screen and provides a remove/manage screen
-- Android RoleManager prompt to request the default Home role on Android 10+
-- Custom adaptive launcher icon and branded system bars
-- GitHub Actions debug APK workflow
-- Optional release APK build, with signing credentials read from GitHub Secrets
+### Home screen
+- Split editorial home surface with live date/time
+- Persisted pinned shortcuts
+- Multiple shortcut pages (four pinned apps per page), changed with horizontal swipes
+- Optional home controls row for Widgets, App Drawer and Settings
+- One native Android widget displayed in the home widget area
+- Adjustable widget height; the selected size is passed to the widget provider through Android's widget-host size API
+
+### App drawer
+- Queries installed activities that expose the Android launcher intent
+- Alphabetical sorting and app-name search
+- Configurable 3–6 column grid, 28–64 dp icon size and label visibility
+- Tap to launch an app
+- Long-press to pin/unpin an app on the home screen
+- Hidden-app manager; hidden apps remain installed and can still be opened from an existing pinned shortcut
+- Refreshes app discovery when the launcher resumes and prunes stale pinned/hidden package entries
+
+### Appearance and settings
+- System, light and dark modes
+- Blush, lavender, mint and sky accent palettes
+- Configurable home controls, drawer labels, grid columns and icon size
+- Persisted settings using Preferences DataStore
+- JSON export/import using Android's document picker, including appearance, layout, widget height, pinned apps and hidden apps
+- Backup does not include the Android widget ID/binding because widget bindings are local to the Android app-widget host/device
+
+### Android integration
+- HOME and DEFAULT intent filters
+- Package visibility declarations for launchable activities and widget providers
+- Android 10+ default Home role request through RoleManager
+- Native AppWidgetHost provider discovery, system-mediated bind consent, provider configuration and hosted AppWidgetHostView
+- Adaptive app icon and theme-aware status/navigation bars
 
 ## Build requirements
 
-- Android Studio with Android Gradle Plugin 8.7.3 support
+- Android Studio compatible with Android Gradle Plugin 8.7.3
 - JDK 17
 - Android SDK Platform 35
 - Android Build Tools 35.0.0
+- Gradle 8.9
 
-Open this repository in Android Studio and sync Gradle. CI uses Gradle 8.9.
+Open the repository in Android Studio and sync Gradle. There is no Gradle wrapper checked in yet; CI installs Gradle 8.9 directly.
 
 ## Build from a terminal
 
-With Gradle 8.9 installed:
+With Gradle 8.9 installed and Android SDK configured:
 
 ```bash
-gradle assembleDebug
+gradle --no-daemon assembleDebug
 ```
 
 The debug APK is generated at:
@@ -46,11 +60,11 @@ The debug APK is generated at:
 
 ## GitHub Actions
 
-The workflow at `.github/workflows/android-build.yml` runs on pushes to `main` or `master`, and can also be started manually from the Actions tab. It installs the required Android SDK packages, builds the debug APK, and uploads `noir-blush-debug-apk` as a workflow artifact.
+The workflow at `.github/workflows/android-build.yml` runs on pushes to `main` or `master`, and can also be started manually from the Actions tab. It installs the required Android SDK packages, builds the debug APK and uploads an artifact named `noir-blush-debug-apk`.
 
 ### Optional release build
 
-From **Actions → Android CI → Run workflow**, enable **Also build a release APK**. Without signing secrets, the release output is unsigned and is suitable only for local testing.
+From **Actions → Android CI → Run workflow**, enable **Also build a release APK**. Without signing secrets, the release output is unsigned and suitable only for local testing.
 
 To sign releases, add these repository secrets:
 
@@ -69,19 +83,22 @@ The workflow passes these values only through the job environment. No signing ke
 4. Press the device Home button and select **NOIR / BLUSH**, or open the app's Settings screen and select **Set as default launcher**.
 5. To return to another launcher, change the default Home app in Android system settings.
 
-## Design direction
+## Design tokens
 
-- Blush pink: `#F4AFC0`
+- Blush: `#F4AFC0`
 - Near-black: `#090909`
-- Editorial typography, restrained icon details, generous spacing and a two-field layout
+- Alternate accents: lavender `#C7B5E5`, mint `#B9D8C4`, sky `#B9D7E8`
+- Editorial typography, outlined vector dock icons, generous spacing and a two-field composition
 
-## Known limitations and roadmap
+## Known limitations and validation status
 
-This is an early functional launcher foundation, not a production-complete replacement for a mature launcher. The current widget host supports one selected widget at a time; widget placement is in the home layout's widget area, but drag/drop positioning and user-controlled resize handles are not implemented. Other planned work includes wallpaper selection, icon-pack integration, hidden-app management, backup/restore, custom font selection, a larger shortcut dock and configurable gesture mapping.
+This is an actively developed launcher foundation, not yet a production-complete replacement for a mature launcher. The current widget host supports one selected widget at a time. Its height is adjustable, but freeform drag/drop placement, multi-widget layouts and interactive corner resize handles are not implemented.
 
-Android restricts ordinary apps from silently expanding the notification shade or locking the display. Those actions are not claimed as implemented. Notification shade opening and secure screen locking require system-supported user actions, privileged access, or device-specific capabilities.
+Wallpaper selection, icon-pack integration, custom font selection, expanded dock customization, configurable gesture mapping, multi-page arbitrary shortcut positioning and a dedicated home-screen overview remain future work.
 
-Runtime validation on physical devices and a broader Android version/device matrix is still required before calling this production-ready.
+Android restricts ordinary apps from silently expanding the notification shade or locking the display. Those actions are not claimed as implemented. The current gestures are swipe up for the app drawer, swipe down to close it, horizontal swipe between pinned-shortcut pages and long-press for settings.
+
+GitHub Actions has successfully compiled and packaged debug APK revisions. Physical-device interaction testing, widget-provider compatibility testing and a broader Android version/device matrix are still required before calling this production-ready.
 
 ## License
 
