@@ -1,10 +1,12 @@
 package com.sacvarg.noirblush
 
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,9 +16,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,12 +30,15 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -58,12 +64,23 @@ private fun NoirBlushApp() {
     val scope = rememberCoroutineScope()
     val preferences by context.dataStore.data.collectAsState(initial = emptyPreferences())
     val showLabels = preferences[booleanPreferencesKey("show_labels")] ?: true
+    val gridColumns = preferences[intPreferencesKey("grid_columns")] ?: 4
+    val iconSize = preferences[intPreferencesKey("icon_size")] ?: 42
+
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    LaunchedEffect(context.packageManager) {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         apps = context.packageManager.queryIntentActivities(launcherIntent, 0)
@@ -79,10 +96,12 @@ private fun NoirBlushApp() {
             .sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
 
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-    val weekday = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()).uppercase(Locale.getDefault())
-    val day = SimpleDateFormat("dd", Locale.getDefault()).format(Date())
-    val visibleApps = apps.filter { it.label.contains(search, ignoreCase = true) }
+    val time = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
+    val weekday = remember(now) {
+        SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(now)).uppercase(Locale.getDefault())
+    }
+    val day = remember(now) { SimpleDateFormat("dd", Locale.getDefault()).format(Date(now)) }
+    val visibleApps = remember(apps, search) { apps.filter { it.label.contains(search, ignoreCase = true) } }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Pink, background = Ink, surface = Ink)) {
         Box(
@@ -104,20 +123,30 @@ private fun NoirBlushApp() {
             when {
                 settingsOpen -> SettingsScreen(
                     showLabels = showLabels,
+                    gridColumns = gridColumns,
+                    iconSize = iconSize,
                     onLabelsChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_labels")] = enabled } }
                     },
+                    onGridColumnsChange = { value ->
+                        scope.launch { context.dataStore.edit { it[intPreferencesKey("grid_columns")] = value } }
+                    },
+                    onIconSizeChange = { value ->
+                        scope.launch { context.dataStore.edit { it[intPreferencesKey("icon_size")] = value } }
+                    },
+                    onSetDefault = { requestDefaultHome(context) },
                     onBack = { settingsOpen = false }
                 )
+
                 drawerOpen -> Column(
-                    Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 28.dp)
+                    Modifier.fillMaxSize().background(Ink).padding(horizontal = 22.dp, vertical = 26.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("APPLICATIONS", color = Pink, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = { drawerOpen = false }) { Text("CLOSE", color = Pink) }
                     }
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
@@ -133,28 +162,35 @@ private fun NoirBlushApp() {
                         )
                     )
                     Spacer(Modifier.height(14.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(visibleApps, key = { it.packageName }) { app ->
-                            Row(
-                                Modifier.fillMaxWidth().height(58.dp)
-                                    .clickable {
+                    if (visibleApps.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (apps.isEmpty()) "NO LAUNCHABLE APPS FOUND" else "NO MATCHING APPS",
+                                color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp
+                            )
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(gridColumns.coerceIn(3, 6)),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(visibleApps, key = { it.packageName }) { app ->
+                                AppTile(
+                                    app = app,
+                                    iconSize = iconSize,
+                                    showLabel = showLabels,
+                                    onClick = {
                                         context.packageManager.getLaunchIntentForPackage(app.packageName)?.let(context::startActivity)
-                                    },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Image(
-                                    painter = BitmapPainter(app.icon.toBitmapImage()),
-                                    contentDescription = app.label,
-                                    modifier = Modifier.size(34.dp)
+                                    }
                                 )
-                                Spacer(Modifier.width(16.dp))
-                                Text(app.label, color = Color.White, fontSize = 15.sp)
-                                Spacer(Modifier.weight(1f))
-                                Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
                             }
                         }
                     }
                 }
+
                 else -> Row(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.weight(1f).fillMaxHeight().background(Pink)
@@ -193,16 +229,16 @@ private fun NoirBlushApp() {
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("✉", "Open apps") { drawerOpen = true }
-                                ShortcutGlyph("◎", "Open apps") { drawerOpen = true }
+                                ShortcutGlyph("✉", "Open app drawer") { drawerOpen = true }
+                                ShortcutGlyph("◎", "Open app drawer") { drawerOpen = true }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("⌕", "Open apps") { drawerOpen = true }
-                                ShortcutGlyph("◌", "Open apps") { drawerOpen = true }
+                                ShortcutGlyph("⌕", "Open app drawer") { drawerOpen = true }
+                                ShortcutGlyph("◌", "Open app drawer") { drawerOpen = true }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ShortcutGlyph("⌂", "Open apps") { drawerOpen = true }
-                                ShortcutGlyph("≡", "Settings") { settingsOpen = true }
+                                ShortcutGlyph("⌂", "Open app drawer") { drawerOpen = true }
+                                ShortcutGlyph("≡", "Open settings") { settingsOpen = true }
                             }
                         }
                     }
@@ -221,6 +257,32 @@ private fun NoirBlushApp() {
 }
 
 @Composable
+private fun AppTile(app: LaunchableApp, iconSize: Int, showLabel: Boolean, onClick: () -> Unit) {
+    val iconBitmap = remember(app.packageName) { app.icon.toBitmapImage() }
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = BitmapPainter(iconBitmap),
+            contentDescription = app.label,
+            modifier = Modifier.size(iconSize.coerceIn(28, 64).dp)
+        )
+        if (showLabel) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                app.label,
+                color = Color.White,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
+    }
+}
+
+@Composable
 private fun ShortcutGlyph(glyph: String, description: String, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
         Text(glyph, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Light)
@@ -228,32 +290,80 @@ private fun ShortcutGlyph(glyph: String, description: String, onClick: () -> Uni
 }
 
 @Composable
-private fun SettingsScreen(showLabels: Boolean, onLabelsChange: (Boolean) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Ink).padding(24.dp)) {
+private fun SettingsScreen(
+    showLabels: Boolean,
+    gridColumns: Int,
+    iconSize: Int,
+    onLabelsChange: (Boolean) -> Unit,
+    onGridColumnsChange: (Int) -> Unit,
+    onIconSizeChange: (Int) -> Unit,
+    onSetDefault: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(Ink).padding(horizontal = 24.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("SETTINGS", color = Pink, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("DONE", color = Pink) }
         }
-        Spacer(Modifier.height(34.dp))
+        Spacer(Modifier.height(18.dp))
         Text("Make it yours.", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(28.dp))
-        Text("HOME SCREEN", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
-        Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.height(26.dp))
+        Text("APP DRAWER", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("App labels", color = Color.White, fontSize = 16.sp)
-                Text("Show names beneath shortcuts", color = Muted, fontSize = 12.sp)
+                Text("App labels", color = Color.White, fontSize = 15.sp)
+                Text("Show names under app icons", color = Muted, fontSize = 12.sp)
             }
             Switch(checked = showLabels, onCheckedChange = onLabelsChange)
         }
         HorizontalDivider(color = Color.DarkGray)
-        Spacer(Modifier.height(20.dp))
-        Text("GESTURES", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
-        Text("Swipe up · Open app drawer", color = Color.White, modifier = Modifier.padding(top = 18.dp))
-        Text("Long press · Open settings", color = Color.White, modifier = Modifier.padding(top = 14.dp))
-        Text("Swipe down · Close app drawer", color = Color.White, modifier = Modifier.padding(top = 14.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("GRID COLUMNS  ·  $gridColumns", color = Color.White, fontSize = 13.sp)
+        Slider(
+            value = gridColumns.toFloat(),
+            onValueChange = { onGridColumnsChange(it.toInt()) },
+            valueRange = 3f..6f,
+            steps = 2,
+            colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("ICON SIZE  ·  $iconSize DP", color = Color.White, fontSize = 13.sp)
+        Slider(
+            value = iconSize.toFloat(),
+            onValueChange = { onIconSizeChange(it.toInt()) },
+            valueRange = 28f..64f,
+            steps = 8,
+            colors = SliderDefaults.colors(thumbColor = Pink, activeTrackColor = Pink)
+        )
+        Spacer(Modifier.height(22.dp))
+        Text("ANDROID", color = Pink, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onSetDefault).padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Set as default launcher", color = Color.White, fontSize = 15.sp)
+                Text("Choose NOIR / BLUSH as your Home app", color = Muted, fontSize = 12.sp)
+            }
+            Text("OPEN", color = Pink, fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+        HorizontalDivider(color = Color.DarkGray)
         Spacer(Modifier.weight(1f))
         Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+    }
+}
+
+private fun requestDefaultHome(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        ) {
+            context.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+        }
+    } else {
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
     }
 }
 
