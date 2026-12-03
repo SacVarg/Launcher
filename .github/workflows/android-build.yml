@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -60,6 +60,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish rolling GitHub Release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          target_commitish: ${{ github.sha }}
+          name: NOIR / BLUSH — Latest main build
+          body: |
+            Automatically generated debug APK from the latest successful push to main.
+
+            This is a development build, not a signed production release. Download the APK below, install it on your Android device, and select NOIR / BLUSH as your Home app.
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Build optional release APK
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_release == true }}
