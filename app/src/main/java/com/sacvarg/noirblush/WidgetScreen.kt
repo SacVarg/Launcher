@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +31,7 @@ internal fun WidgetScreen(
     widgetHeights: Map<Int, Int>,
     accentColor: Color,
     onHeightChange: (Int, Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -75,10 +79,38 @@ internal fun WidgetScreen(
                         provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
                     }
                     Column {
-                        Text(
-                            provider?.loadLabel(context.packageManager)?.toString() ?: "Unavailable widget",
-                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                        )
+                        var dragDistance by remember(widgetId) { mutableFloatStateOf(0f) }
+                        val dragThreshold = with(LocalDensity.current) { 54.dp.toPx() }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                provider?.loadLabel(context.packageManager)?.toString() ?: "Unavailable widget",
+                                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "⠿  HOLD + DRAG",
+                                color = accentColor,
+                                fontSize = 9.sp,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.pointerInput(widgetId, widgetIds) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { dragDistance = 0f },
+                                        onDragEnd = { dragDistance = 0f },
+                                        onDragCancel = { dragDistance = 0f }
+                                    ) { change, amount ->
+                                        change.consume()
+                                        dragDistance += amount.y
+                                        if (dragDistance >= dragThreshold) {
+                                            onMove(widgetId, 1)
+                                            dragDistance = 0f
+                                        } else if (dragDistance <= -dragThreshold) {
+                                            onMove(widgetId, -1)
+                                            dragDistance = 0f
+                                        }
+                                    }
+                                }.padding(8.dp)
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         if (hostView != null) {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
