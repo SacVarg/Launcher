@@ -47,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
@@ -265,10 +266,27 @@ private fun NoirBlushApp() {
     val preferences by context.dataStore.data.collectAsState(initial = emptyPreferences())
     var backupMessage by remember { mutableStateOf("") }
 
+    var wallpaperBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            scope.launch { context.dataStore.edit { it[stringPreferencesKey("wallpaper_uri")] = uri.toString() } }
+            scope.launch {
+                val decoded = withContext(Dispatchers.IO) {
+                    try { context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }
+                    catch (_: Exception) { null }
+                }
+                wallpaperBitmap = decoded
+                context.dataStore.edit { it[stringPreferencesKey("wallpaper_uri")] = uri.toString() }
+            }
+        }
+    }
+    LaunchedEffect(preferences[stringPreferencesKey("wallpaper_uri")]) {
+        val savedUri = preferences[stringPreferencesKey("wallpaper_uri")]
+        if (wallpaperBitmap == null && !savedUri.isNullOrBlank()) {
+            wallpaperBitmap = withContext(Dispatchers.IO) {
+                try { context.contentResolver.openInputStream(android.net.Uri.parse(savedUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }
+                catch (_: Exception) { null }
+            }
         }
     }
 
@@ -475,6 +493,15 @@ private fun NoirBlushApp() {
                 .background(surfaceColor)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
+            if (!drawerOpen && !settingsOpen && !widgetsOpen && !hiddenAppsOpen && !overviewOpen && wallpaperBitmap != null) {
+                Image(
+                    painter = BitmapPainter(wallpaperBitmap!!),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    alpha = 0.28f
+                )
+            }
             when {
                 overviewOpen -> HomeOverviewScreen(
                     pageCount = homePageCount,
@@ -655,7 +682,7 @@ private fun NoirBlushApp() {
                         .combinedClickable(onClick = {}, onLongClick = { settingsOpen = true })
                 ) {
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().background(accentColor)
+                        Modifier.weight(1f).fillMaxHeight().background(accentColor.copy(alpha = if (wallpaperBitmap != null) 0.82f else 1f))
                             .padding(start = 22.dp, top = 34.dp, bottom = 32.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -674,7 +701,7 @@ private fun NoirBlushApp() {
                         }
                     }
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().background(surfaceColor)
+                        Modifier.weight(1f).fillMaxHeight().background(surfaceColor.copy(alpha = if (wallpaperBitmap != null) 0.82f else 1f))
                             .padding(horizontal = 18.dp, vertical = 30.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -1072,6 +1099,44 @@ private fun SettingsScreen(
         HorizontalDivider(color = dividerColor)
         Spacer(Modifier.height(24.dp))
         Text("NOIR / BLUSH  ·  VERSION 0.1.0", color = mutedColor, fontSize = 9.sp, letterSpacing = 1.5.sp)
+    }
+}
+
+@Composable
+private fun HomeOverviewScreen(
+    pageCount: Int,
+    currentPage: Int,
+    accentColor: Color,
+    surfaceColor: Color,
+    onSelectPage: (Int) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(surfaceColor).padding(24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("HOME OVERVIEW", color = accentColor, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("DONE", color = accentColor) }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("Your pages.", color = MaterialTheme.colorScheme.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text("Choose a page to return to it.", color = WidgetMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(24.dp))
+        for (page in 0 until pageCount) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp).clickable { onSelectPage(page) },
+                color = if (page == currentPage) accentColor.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium,
+                border = if (page == currentPage) androidx.compose.foundation.BorderStroke(1.dp, accentColor) else null
+            ) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("0${page + 1}", color = accentColor, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(16.dp))
+                    Text("HOME PAGE ${page + 1}", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                    Spacer(Modifier.weight(1f))
+                    if (page == currentPage) Text("CURRENT", color = accentColor, fontSize = 9.sp)
+                }
+            }
+        }
     }
 }
 
