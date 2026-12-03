@@ -127,7 +127,13 @@ class MainActivity : ComponentActivity() {
     fun removeWidget(widgetId: Int) {
         appWidgetHost.deleteAppWidgetId(widgetId)
         lifecycleScope.launch {
-            dataStore.edit { it.remove(intPreferencesKey("widget_id")) }
+            dataStore.edit { prefs ->
+                val idsKey = stringSetPreferencesKey("widget_ids")
+                prefs[idsKey] = (prefs[idsKey] ?: emptySet()) - widgetId.toString()
+                if (prefs[intPreferencesKey("widget_id")] == widgetId) {
+                    prefs.remove(intPreferencesKey("widget_id"))
+                }
+            }
         }
     }
 
@@ -200,10 +206,14 @@ class MainActivity : ComponentActivity() {
 
     private fun persistWidgetId(id: Int) {
         lifecycleScope.launch {
-            val key = intPreferencesKey("widget_id")
-            val previousId = dataStore.data.first()[key]
-            if (previousId != null && previousId != id) appWidgetHost.deleteAppWidgetId(previousId)
-            dataStore.edit { it[key] = id }
+            dataStore.edit { prefs ->
+                val idsKey = stringSetPreferencesKey("widget_ids")
+                val ids = (prefs[idsKey] ?: emptySet()).toMutableSet()
+                prefs[intPreferencesKey("widget_id")]?.let { ids.add(it.toString()) }
+                ids.add(id.toString())
+                prefs[idsKey] = ids
+                prefs.remove(intPreferencesKey("widget_id"))
+            }
         }
     }
 
@@ -319,7 +329,10 @@ private fun NoirBlushApp() {
     val onSurfaceColor = if (darkMode) Color.White else Ink
     val mutedSurfaceColor = if (darkMode) Muted else Color(0xFF6D6266)
     val dividerColor = if (darkMode) Color.DarkGray else Color(0xFFDED2D6)
-    val widgetId = preferences[intPreferencesKey("widget_id")] ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    val legacyWidgetId = preferences[intPreferencesKey("widget_id")] ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    val widgetIds = (preferences[stringSetPreferencesKey("widget_ids")] ?: emptySet())
+        .mapNotNull { it.toIntOrNull() }.toSet() +
+        if (legacyWidgetId >= 0) setOf(legacyWidgetId) else emptySet()
     val widgetHeightDp = preferences[intPreferencesKey("widget_height_dp")] ?: 160
 
     var drawerOpen by remember { mutableStateOf(false) }
@@ -330,6 +343,16 @@ private fun NoirBlushApp() {
     var homePage by remember { mutableStateOf(0) }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(legacyWidgetId, widgetIds) {
+        if (legacyWidgetId >= 0) {
+            context.dataStore.edit { prefs ->
+                val key = stringSetPreferencesKey("widget_ids")
+                prefs[key] = (prefs[key] ?: emptySet()) + legacyWidgetId.toString()
+                prefs.remove(intPreferencesKey("widget_id"))
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -428,7 +451,7 @@ private fun NoirBlushApp() {
                 widgetsOpen -> (context as? MainActivity)?.let { activity ->
                     WidgetScreen(
                         activity = activity,
-                        widgetId = widgetId,
+                        widgetIds = widgetIds,
                         widgetHeightDp = widgetHeightDp,
                         accentColor = accentColor,
                         onHeightChange = { value ->
@@ -583,11 +606,11 @@ private fun NoirBlushApp() {
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            if (widgetId >= 0) {
+                            if (widgetIds.isNotEmpty()) {
                                 (context as? MainActivity)?.let { activity ->
                                     HomeWidgetSurface(
                                         activity = activity,
-                                        widgetId = widgetId,
+                                        widgetIds = widgetIds.sorted(),
                                         widgetHeightDp = widgetHeightDp
                                     )
                                 }
@@ -667,30 +690,36 @@ private fun NoirBlushApp() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeWidgetSurface(activity: MainActivity, widgetId: Int, widgetHeightDp: Int) {
+private fun HomeWidgetSurface(activity: MainActivity, widgetIds: List<Int>, widgetHeightDp: Int) {
     val context = LocalContext.current
     val manager = remember(context) { AppWidgetManager.getInstance(context) }
-    val provider = remember(widgetId) { manager.getAppWidgetInfo(widgetId) }
-    val hostView = remember(widgetId, provider) {
-        provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
-    }
 
-    if (hostView != null) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val widthDp = maxWidth.value
-            LaunchedEffect(hostView, widthDp, widgetHeightDp) {
-                activity.updateHostedWidgetSize(hostView, widthDp, widgetHeightDp)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        widgetIds.forEach { widgetId ->
+            key(widgetId) {
+                val provider = remember(widgetId) { manager.getAppWidgetInfo(widgetId) }
+                val hostView = remember(widgetId, provider) {
+                    provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
+                }
+                if (hostView != null) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val widthDp = maxWidth.value
+                        LaunchedEffect(hostView, widthDp, widgetHeightDp) {
+                            activity.updateHostedWidgetSize(hostView, widthDp, widgetHeightDp)
+                        }
+                        AndroidView(
+                            factory = { hostView },
+                            modifier = Modifier.fillMaxWidth().height(widgetHeightDp.coerceIn(100, 360).dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        "WIDGET UNAVAILABLE · OPEN WIDGET SETTINGS",
+                        color = Muted, fontSize = 9.sp, letterSpacing = 1.sp
+                    )
+                }
             }
-            AndroidView(
-                factory = { hostView },
-                modifier = Modifier.fillMaxWidth().height(widgetHeightDp.coerceIn(100, 360).dp)
-            )
         }
-    } else {
-        Text(
-            "WIDGET UNAVAILABLE · OPEN WIDGET SETTINGS",
-            color = Muted, fontSize = 9.sp, letterSpacing = 1.sp
-        )
     }
 }
 
