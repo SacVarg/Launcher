@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +24,7 @@ private val WidgetMuted = Color(0xFF9C9295)
 @Composable
 internal fun WidgetScreen(
     activity: MainActivity,
-    widgetId: Int,
+    widgetIds: Set<Int>,
     widgetHeightDp: Int,
     accentColor: Color,
     onHeightChange: (Int) -> Unit,
@@ -31,74 +32,94 @@ internal fun WidgetScreen(
 ) {
     val context = LocalContext.current
     val manager = remember(context) { AppWidgetManager.getInstance(context) }
-    val provider = remember(widgetId) {
-        if (widgetId >= 0) manager.getAppWidgetInfo(widgetId) else null
-    }
     val providers = remember(context) {
         manager.installedProviders.sortedBy {
             it.loadLabel(context.packageManager).toString().lowercase()
         }
     }
     var pickerOpen by remember { mutableStateOf(false) }
-    val hostView = remember(widgetId, provider) {
-        if (provider != null && widgetId >= 0) {
-            activity.appWidgetHost.createView(context, widgetId, provider)
-        } else null
-    }
 
     Column(
         Modifier.fillMaxSize().background(WidgetInk).padding(horizontal = 22.dp, vertical = 24.dp)
     ) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text("WIDGETS", color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("DONE", color = accentColor) }
         }
         Spacer(Modifier.height(24.dp))
         Text("A little more space.", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "${widgetIds.size} WIDGET${if (widgetIds.size == 1) "" else "S"} ON YOUR HOME SCREEN",
+            color = accentColor, fontSize = 10.sp, letterSpacing = 2.sp
+        )
+        Spacer(Modifier.height(16.dp))
 
-        if (provider != null && hostView != null) {
-            Text("ACTIVE WIDGET", color = accentColor, fontSize = 10.sp, letterSpacing = 2.sp)
-            Spacer(Modifier.height(12.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val widthDp = maxWidth.value
-                LaunchedEffect(hostView, widthDp, widgetHeightDp) {
-                    activity.updateHostedWidgetSize(hostView, widthDp, widgetHeightDp)
-                }
-                AndroidView(
-                    factory = { hostView },
-                    modifier = Modifier.fillMaxWidth().height(widgetHeightDp.coerceIn(100, 360).dp)
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("WIDGET HEIGHT  ·  $widgetHeightDp DP", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp)
-            Slider(
-                value = widgetHeightDp.toFloat(),
-                onValueChange = { onHeightChange(it.toInt()) },
-                valueRange = 100f..360f,
-                steps = 12,
-                colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
-            )
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { activity.removeWidget(widgetId) }) {
-                Text("REMOVE WIDGET", color = accentColor)
-            }
-        } else {
+        if (widgetIds.isEmpty()) {
             Text(
-                "No widget is placed yet. Add a widget from an installed provider below.",
+                "No widgets are placed yet. Add widgets from installed apps below.",
                 color = WidgetMuted, fontSize = 13.sp, lineHeight = 19.sp
             )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(bottom = 18.dp)
+            ) {
+                items(widgetIds.sorted(), key = { it }) { widgetId ->
+                    val provider = remember(widgetId) { manager.getAppWidgetInfo(widgetId) }
+                    val hostView = remember(widgetId, provider) {
+                        provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
+                    }
+                    Column {
+                        Text(
+                            provider?.loadLabel(context.packageManager)?.toString() ?: "Unavailable widget",
+                            color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (hostView != null) {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val widthDp = maxWidth.value
+                                LaunchedEffect(hostView, widthDp, widgetHeightDp) {
+                                    activity.updateHostedWidgetSize(hostView, widthDp, widgetHeightDp)
+                                }
+                                AndroidView(
+                                    factory = { hostView },
+                                    modifier = Modifier.fillMaxWidth().height(widgetHeightDp.coerceIn(100, 360).dp)
+                                )
+                            }
+                        } else {
+                            Text("This widget is no longer available.", color = WidgetMuted, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { activity.removeWidget(widgetId) }) {
+                            Text("REMOVE", color = accentColor, fontSize = 10.sp, letterSpacing = 1.sp)
+                        }
+                        HorizontalDivider(color = Color(0xFF393336))
+                    }
+                }
+                item {
+                    Text("WIDGET HEIGHT  ·  $widgetHeightDp DP", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp)
+                    Slider(
+                        value = widgetHeightDp.toFloat(),
+                        onValueChange = { onHeightChange(it.toInt()) },
+                        valueRange = 100f..360f,
+                        steps = 12,
+                        colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
+                    )
+                    Text("Height applies to each widget on the home screen.", color = WidgetMuted, fontSize = 10.sp)
+                }
+            }
         }
 
-        Spacer(Modifier.height(20.dp))
         Button(
             onClick = { pickerOpen = true },
+            modifier = Modifier.padding(top = 12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = WidgetInk)
         ) {
             Text("ADD WIDGET", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(8.dp))
         Text(
             "WIDGETS ARE PROVIDED BY INSTALLED ANDROID APPS",
             color = WidgetMuted, fontSize = 9.sp, letterSpacing = 1.sp
