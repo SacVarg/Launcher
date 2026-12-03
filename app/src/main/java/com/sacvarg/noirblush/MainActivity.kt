@@ -492,6 +492,7 @@ private fun NoirBlushApp() {
                                 context.dataStore.edit { it[intPreferencesKey("widget_height_$widgetId")] = value }
                             }
                         },
+                        onMove = { widgetId, direction -> activity.moveWidget(widgetId, direction) },
                         onBack = { widgetsOpen = false }
                     )
                 }
