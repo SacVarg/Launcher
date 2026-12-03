@@ -240,7 +240,8 @@ class MainActivity : ComponentActivity() {
                 prefs[idsKey] = ids
                 val orderKey = stringPreferencesKey("widget_order")
                 val currentOrder = (prefs[orderKey] ?: "").split(",").mapNotNull { it.toIntOrNull() }
-                prefs[orderKey] = (currentOrder.filter { it in ids } + ids.filter { it !in currentOrder }).distinct().joinToString(",")
+                val numericIds = ids.mapNotNull { it.toIntOrNull() }.toSet()
+                prefs[orderKey] = (currentOrder.filter { it in numericIds } + numericIds.filter { it !in currentOrder }).distinct().joinToString(",")
                 prefs.remove(intPreferencesKey("widget_id"))
             }
         }
@@ -1011,7 +1012,7 @@ private fun SettingsScreen(
         }
         if (showDock) {
             listOf(Triple("Widgets shortcut", dockWidgets, onDockWidgetsChange), Triple("App drawer shortcut", dockApps, onDockAppsChange), Triple("Settings shortcut", dockSettings, onDockSettingsChange)).forEach { (label, enabled, callback) ->
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, color = onSurfaceColor, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = callback)
                 }
