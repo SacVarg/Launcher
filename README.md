@@ -62,6 +62,11 @@ The debug APK is generated at:
 
 The workflow at `.github/workflows/android-build.yml` runs on pushes to `main` or `master`, and can also be started manually from the Actions tab. It installs the required Android SDK packages, builds the debug APK and uploads an artifact named `noir-blush-debug-apk`.
 
+Every successful push to `main` also publishes or updates a rolling GitHub prerelease named **NOIR / BLUSH — Latest main build**, using the tag `nightly`. The release contains `app-debug.apk` directly, so it can be downloaded from the repository's **Releases** page without opening a workflow run. This is an unsigned development build; it is not a production-signed release.
+
+- Latest APK release: [Releases](https://github.com/SacVarg/Launcher/releases)
+- Per-run APK artifacts: [GitHub Actions](https://github.com/SacVarg/Launcher/actions)
+
 ### Optional release build
 
 From **Actions → Android CI → Run workflow**, enable **Also build a release APK**. Without signing secrets, the release output is unsigned and suitable only for local testing.
