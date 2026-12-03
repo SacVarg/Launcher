@@ -1119,7 +1119,7 @@ private fun HomeOverviewScreen(
         }
         Spacer(Modifier.height(24.dp))
         Text("Your pages.", color = MaterialTheme.colorScheme.onSurface, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Text("Choose a page to return to it.", color = WidgetMuted, fontSize = 12.sp)
+        Text("Choose a page to return to it.", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(24.dp))
         for (page in 0 until pageCount) {
             Surface(
