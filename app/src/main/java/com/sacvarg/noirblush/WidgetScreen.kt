@@ -24,10 +24,10 @@ private val WidgetMuted = Color(0xFF9C9295)
 @Composable
 internal fun WidgetScreen(
     activity: MainActivity,
-    widgetIds: Set<Int>,
-    widgetHeightDp: Int,
+    widgetIds: List<Int>,
+    widgetHeights: Map<Int, Int>,
     accentColor: Color,
-    onHeightChange: (Int) -> Unit,
+    onHeightChange: (Int, Int) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -67,7 +67,9 @@ internal fun WidgetScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 18.dp)
             ) {
-                items(widgetIds.sorted(), key = { it }) { widgetId ->
+                items(widgetIds, key = { it }) { widgetId ->
+                    val widgetHeightDp = widgetHeights[widgetId] ?: 160
+                    val widgetIndex = widgetIds.indexOf(widgetId)
                     val provider = remember(widgetId) { manager.getAppWidgetInfo(widgetId) }
                     val hostView = remember(widgetId, provider) {
                         provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
@@ -92,24 +94,32 @@ internal fun WidgetScreen(
                         } else {
                             Text("This widget is no longer available.", color = WidgetMuted, fontSize = 11.sp)
                         }
-                        TextButton(onClick = { activity.removeWidget(widgetId) }) {
-                            Text("REMOVE", color = accentColor, fontSize = 10.sp, letterSpacing = 1.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = { activity.moveWidget(widgetId, -1) },
+                                enabled = widgetIndex > 0
+                            ) { Text("MOVE UP", color = accentColor, fontSize = 10.sp) }
+                            TextButton(
+                                onClick = { activity.moveWidget(widgetId, 1) },
+                                enabled = widgetIndex < widgetIds.lastIndex
+                            ) { Text("MOVE DOWN", color = accentColor, fontSize = 10.sp) }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { activity.removeWidget(widgetId) }) {
+                                Text("REMOVE", color = accentColor, fontSize = 10.sp, letterSpacing = 1.sp)
+                            }
                         }
+                        Text("HEIGHT  ·  $widgetHeightDp DP", color = Color.White, fontSize = 10.sp, letterSpacing = 1.sp)
+                        Slider(
+                            value = widgetHeightDp.toFloat(),
+                            onValueChange = { onHeightChange(widgetId, it.toInt()) },
+                            valueRange = 100f..360f,
+                            steps = 12,
+                            colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
+                        )
                         HorizontalDivider(color = Color(0xFF393336))
                     }
                 }
-                item {
-                    Text("WIDGET HEIGHT  ·  $widgetHeightDp DP", color = Color.White, fontSize = 11.sp, letterSpacing = 1.sp)
-                    Slider(
-                        value = widgetHeightDp.toFloat(),
-                        onValueChange = { onHeightChange(it.toInt()) },
-                        valueRange = 100f..360f,
-                        steps = 12,
-                        colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
-                    )
-                    Text("Height applies to each widget on the home screen.", color = WidgetMuted, fontSize = 10.sp)
-                }
-            }
+             }
         }
 
         Button(
