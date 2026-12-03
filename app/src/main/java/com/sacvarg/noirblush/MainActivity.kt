@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             dataStore.edit { prefs ->
                 val idsKey = stringSetPreferencesKey("widget_ids")
-                prefs[idsKey] = (prefs[idsKey] ?: emptySet()) - widgetId.toString()
+                prefs[idsKey] = (prefs[idsKey] ?: emptySet<String>()) - widgetId.toString()
                 prefs.remove(intPreferencesKey("widget_height_$widgetId"))
                 val orderKey = stringPreferencesKey("widget_order")
                 prefs[orderKey] = (prefs[orderKey] ?: "").split(",")
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             dataStore.edit { prefs ->
                 val idsKey = stringSetPreferencesKey("widget_ids")
-                val savedIds = (prefs[idsKey] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet()
+                val savedIds = (prefs[idsKey] ?: emptySet<String>()).mapNotNull { it.toIntOrNull() }.toSet()
                 val savedOrder = (prefs[stringPreferencesKey("widget_order")] ?: "")
                     .split(",").mapNotNull { it.toIntOrNull() }.filter { it in savedIds }
                 val ids = (savedOrder + savedIds.filter { it !in savedOrder }).toMutableList()
@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             dataStore.edit { prefs ->
                 val idsKey = stringSetPreferencesKey("widget_ids")
-                val ids = (prefs[idsKey] ?: emptySet()).toMutableSet()
+                val ids = (prefs[idsKey] ?: emptySet<String>()).toMutableSet()
                 prefs[intPreferencesKey("widget_id")]?.let { ids.add(it.toString()) }
                 ids.add(id.toString())
                 prefs[idsKey] = ids
@@ -414,7 +414,7 @@ private fun NoirBlushApp() {
         if (legacyWidgetId >= 0) {
             context.dataStore.edit { prefs ->
                 val key = stringSetPreferencesKey("widget_ids")
-                prefs[key] = (prefs[key] ?: emptySet()) + legacyWidgetId.toString()
+                prefs[key] = (prefs[key] ?: emptySet<String>()) + legacyWidgetId.toString()
                 prefs.remove(intPreferencesKey("widget_id"))
             }
         }
@@ -523,7 +523,7 @@ private fun NoirBlushApp() {
                         scope.launch {
                             context.dataStore.edit { prefs ->
                                 val key = stringSetPreferencesKey("hidden_packages")
-                                val updated = (prefs[key] ?: emptySet()).toMutableSet()
+                                val updated = (prefs[key] ?: emptySet<String>()).toMutableSet()
                                 if (!updated.add(packageName)) updated.remove(packageName)
                                 prefs[key] = updated
                             }
@@ -650,7 +650,7 @@ private fun NoirBlushApp() {
                                         scope.launch {
                                             context.dataStore.edit { prefs ->
                                                 val key = stringSetPreferencesKey("favorite_packages")
-                                                val updated = (prefs[key] ?: emptySet()).toMutableSet()
+                                                val updated = (prefs[key] ?: emptySet<String>()).toMutableSet()
                                                 if (!updated.add(app.packageName)) updated.remove(app.packageName)
                                                 prefs[key] = updated
                                             }
