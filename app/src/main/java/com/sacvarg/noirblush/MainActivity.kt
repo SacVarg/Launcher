@@ -145,7 +145,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             dataStore.edit { prefs ->
                 val idsKey = stringSetPreferencesKey("widget_ids")
-                val ids = (prefs[idsKey] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toMutableList()
+                val savedIds = (prefs[idsKey] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet()
+                val savedOrder = (prefs[stringPreferencesKey("widget_order")] ?: "")
+                    .split(",").mapNotNull { it.toIntOrNull() }.filter { it in savedIds }
+                val ids = (savedOrder + savedIds.filter { it !in savedOrder }).toMutableList()
                 val index = ids.indexOf(widgetId)
                 val target = index + direction
                 if (index >= 0 && target in ids.indices) {
@@ -232,6 +235,9 @@ class MainActivity : ComponentActivity() {
                 prefs[intPreferencesKey("widget_id")]?.let { ids.add(it.toString()) }
                 ids.add(id.toString())
                 prefs[idsKey] = ids
+                val orderKey = stringPreferencesKey("widget_order")
+                val currentOrder = prefs[orderKey].orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+                prefs[orderKey] = (currentOrder.filter { it in ids } + ids.filter { it !in currentOrder }).distinct().joinToString(",")
                 prefs.remove(intPreferencesKey("widget_id"))
             }
         }
