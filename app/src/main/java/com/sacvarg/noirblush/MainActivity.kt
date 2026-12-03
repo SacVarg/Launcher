@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
                 ids.add(id.toString())
                 prefs[idsKey] = ids
                 val orderKey = stringPreferencesKey("widget_order")
-                val currentOrder = prefs[orderKey].orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+                val currentOrder = (prefs[orderKey] ?: "").split(",").mapNotNull { it.toIntOrNull() }
                 prefs[orderKey] = (currentOrder.filter { it in ids } + ids.filter { it !in currentOrder }).distinct().joinToString(",")
                 prefs.remove(intPreferencesKey("widget_id"))
             }
