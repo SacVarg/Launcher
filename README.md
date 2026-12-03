@@ -9,8 +9,8 @@ A minimalist Android HOME launcher built with Kotlin and Jetpack Compose. Its vi
 - Persisted pinned shortcuts
 - Multiple shortcut pages (four pinned apps per page), changed with horizontal swipes
 - Optional home controls row for Widgets, App Drawer and Settings
-- One native Android widget displayed in the home widget area
-- Adjustable widget height; the selected size is passed to the widget provider through Android's widget-host size API
+- Multiple native Android widgets hosted in a vertically stacked home area
+- Per-widget adjustable height, persistent ordering, remove controls and long-press drag reorder in widget management
 
 ### App drawer
 - Queries installed activities that expose the Android launcher intent
@@ -24,7 +24,11 @@ A minimalist Android HOME launcher built with Kotlin and Jetpack Compose. Its vi
 ### Appearance and settings
 - System, light and dark modes
 - Blush, lavender, mint and sky accent palettes
-- Configurable home controls, drawer labels, grid columns and icon size
+- Photo wallpaper selection with persisted URI and translucent home panels
+- Default, serif, sans-serif and monospace clock typography
+- Individually configurable dock shortcuts, drawer labels, grid columns and icon size
+- Configurable swipe-up action (app drawer, widgets, settings or off)
+- Home-page overview for switching between pinned-app pages
 - Persisted settings using Preferences DataStore
 - JSON export/import using Android's document picker, including appearance, layout, widget height, pinned apps and hidden apps
 - Backup does not include the Android widget ID/binding because widget bindings are local to the Android app-widget host/device
@@ -97,11 +101,11 @@ The workflow passes these values only through the job environment. No signing ke
 
 ## Known limitations and validation status
 
-This is an actively developed launcher foundation, not yet a production-complete replacement for a mature launcher. The current widget host supports one selected widget at a time. Its height is adjustable, but freeform drag/drop placement, multi-widget layouts and interactive corner resize handles are not implemented.
+This is an actively developed launcher foundation, not yet a production-complete replacement for a mature launcher. The widget host supports multiple vertically stacked widgets with per-widget height and ordering. Freeform two-dimensional widget placement and interactive corner resize handles are not implemented.
 
-Wallpaper selection, icon-pack integration, custom font selection, expanded dock customization, configurable gesture mapping, multi-page arbitrary shortcut positioning and a dedicated home-screen overview remain future work.
+Third-party icon-pack application and arbitrary two-dimensional shortcut placement remain future work. The current type-style control changes the clock typography; it does not load arbitrary user font files. The overview switches between existing pinned-app pages rather than providing a miniature live preview of every page.
 
-Android restricts ordinary apps from silently expanding the notification shade or locking the display. Those actions are not claimed as implemented. The current gestures are swipe up for the app drawer, swipe down to close it, horizontal swipe between pinned-shortcut pages and long-press for settings.
+Android restricts ordinary apps from silently expanding the notification shade or locking the display. Those actions are not claimed as implemented. The swipe-up action is configurable in settings. Swipe down closes the app drawer, horizontal swipes change pinned-shortcut pages, and long-press opens settings.
 
 GitHub Actions has successfully compiled and packaged debug APK revisions. Physical-device interaction testing, widget-provider compatibility testing and a broader Android version/device matrix are still required before calling this production-ready.
 
