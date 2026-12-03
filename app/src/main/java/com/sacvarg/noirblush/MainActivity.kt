@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
@@ -46,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -263,6 +265,13 @@ private fun NoirBlushApp() {
     val preferences by context.dataStore.data.collectAsState(initial = emptyPreferences())
     var backupMessage by remember { mutableStateOf("") }
 
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            scope.launch { context.dataStore.edit { it[stringPreferencesKey("wallpaper_uri")] = uri.toString() } }
+        }
+    }
+
     val exportBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -337,6 +346,11 @@ private fun NoirBlushApp() {
     val favoritePackages = preferences[stringSetPreferencesKey("favorite_packages")] ?: emptySet()
     val hiddenPackages = preferences[stringSetPreferencesKey("hidden_packages")] ?: emptySet()
     val showDock = preferences[booleanPreferencesKey("show_dock")] ?: true
+    val dockWidgets = preferences[booleanPreferencesKey("dock_widgets")] ?: true
+    val dockApps = preferences[booleanPreferencesKey("dock_apps")] ?: true
+    val dockSettings = preferences[booleanPreferencesKey("dock_settings")] ?: true
+    val fontStyle = preferences[stringPreferencesKey("font_style")] ?: "default"
+    val gestureUp = preferences[stringPreferencesKey("gesture_up")] ?: "drawer"
     val themeMode = preferences[stringPreferencesKey("theme_mode")] ?: "system"
     val accentPalette = preferences[stringPreferencesKey("accent_palette")] ?: "blush"
     val accentColor = when (accentPalette) {
@@ -372,6 +386,7 @@ private fun NoirBlushApp() {
     var settingsOpen by remember { mutableStateOf(false) }
     var widgetsOpen by remember { mutableStateOf(false) }
     var hiddenAppsOpen by remember { mutableStateOf(false) }
+    var overviewOpen by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var homePage by remember { mutableStateOf(0) }
     var apps by remember { mutableStateOf(emptyList<LaunchableApp>()) }
@@ -461,6 +476,15 @@ private fun NoirBlushApp() {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             when {
+                overviewOpen -> HomeOverviewScreen(
+                    pageCount = homePageCount,
+                    currentPage = homePage,
+                    accentColor = accentColor,
+                    surfaceColor = surfaceColor,
+                    onSelectPage = { homePage = it; overviewOpen = false },
+                    onBack = { overviewOpen = false }
+                )
+
                 hiddenAppsOpen -> HiddenAppsScreen(
                     apps = apps,
                     hiddenPackages = hiddenPackages,
@@ -504,6 +528,12 @@ private fun NoirBlushApp() {
                     themeMode = themeMode,
                     accentPalette = accentPalette,
                     showDock = showDock,
+                    dockWidgets = dockWidgets,
+                    dockApps = dockApps,
+                    dockSettings = dockSettings,
+                    fontStyle = fontStyle,
+                    gestureUp = gestureUp,
+                    onWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
                     backupMessage = backupMessage,
                     surfaceColor = surfaceColor,
                     onSurfaceColor = onSurfaceColor,
@@ -518,6 +548,11 @@ private fun NoirBlushApp() {
                     onShowDockChange = { enabled ->
                         scope.launch { context.dataStore.edit { it[booleanPreferencesKey("show_dock")] = enabled } }
                     },
+                    onDockWidgetsChange = { enabled -> scope.launch { context.dataStore.edit { it[booleanPreferencesKey("dock_widgets")] = enabled } } },
+                    onDockAppsChange = { enabled -> scope.launch { context.dataStore.edit { it[booleanPreferencesKey("dock_apps")] = enabled } } },
+                    onDockSettingsChange = { enabled -> scope.launch { context.dataStore.edit { it[booleanPreferencesKey("dock_settings")] = enabled } } },
+                    onFontStyleChange = { style -> scope.launch { context.dataStore.edit { it[stringPreferencesKey("font_style")] = style } } },
+                    onGestureUpChange = { gesture -> scope.launch { context.dataStore.edit { it[stringPreferencesKey("gesture_up")] = gesture } } },
                     onManageHiddenApps = { hiddenAppsOpen = true },
                     onManageWidgets = { widgetsOpen = true },
                     onExportBackup = { exportBackupLauncher.launch("noir-blush-settings.json") },
@@ -607,8 +642,12 @@ private fun NoirBlushApp() {
                             detectVerticalDragGestures(
                                 onVerticalDrag = { _, amount -> distance += amount },
                                 onDragEnd = {
-                                    if (distance < -55f) drawerOpen = true
-                                    if (distance > 55f) drawerOpen = false
+                                    if (distance < -55f) when (gestureUp) {
+                                        "drawer" -> drawerOpen = true
+                                        "widgets" -> widgetsOpen = true
+                                        "settings" -> settingsOpen = true
+                                    }
+                                    if (distance > 55f && drawerOpen) drawerOpen = false
                                     distance = 0f
                                 }
                             )
@@ -623,7 +662,7 @@ private fun NoirBlushApp() {
                         Column {
                             Text("TIME", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Row(verticalAlignment = Alignment.Top) {
-                                Text(time.take(2), color = Ink, fontSize = 76.sp, lineHeight = 78.sp, fontWeight = FontWeight.Black)
+                                Text(time.take(2), color = Ink, fontSize = 76.sp, lineHeight = 78.sp, fontWeight = FontWeight.Black, fontFamily = when (fontStyle) { "serif" -> FontFamily.Serif; "mono" -> FontFamily.Monospace; "sans" -> FontFamily.SansSerif; else -> FontFamily.Default })
                                 Text(time.drop(3), color = Ink, fontSize = 23.sp, modifier = Modifier.padding(top = 18.dp, start = 5.dp))
                             }
                         }
@@ -699,13 +738,15 @@ private fun NoirBlushApp() {
                                     )
                                 }
                             }
-                            if (showDock) {
+                            if (showDock && (dockWidgets || dockApps || dockSettings)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    ShortcutGlyph(Icons.Outlined.Widgets, "Widgets", onSurfaceColor) { widgetsOpen = true }
-                                    ShortcutGlyph(Icons.Outlined.Apps, "Open app drawer", onSurfaceColor) { drawerOpen = true }
-                                    ShortcutGlyph(Icons.Outlined.Settings, "Open settings", onSurfaceColor) { settingsOpen = true }
+                                    if (dockWidgets) ShortcutGlyph(Icons.Outlined.Widgets, "Widgets", onSurfaceColor) { widgetsOpen = true }
+                                    if (dockApps) ShortcutGlyph(Icons.Outlined.Apps, "Open app drawer", onSurfaceColor) { drawerOpen = true }
+                                    if (dockSettings) ShortcutGlyph(Icons.Outlined.Settings, "Open settings", onSurfaceColor) { settingsOpen = true }
                                 }
                             }
+                            Text("OVERVIEW", color = mutedSurfaceColor, fontSize = 8.sp, letterSpacing = 1.5.sp,
+                                modifier = Modifier.fillMaxWidth().clickable { overviewOpen = true }.padding(top = 4.dp), textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -837,6 +878,12 @@ private fun SettingsScreen(
     themeMode: String,
     accentPalette: String,
     showDock: Boolean,
+    dockWidgets: Boolean,
+    dockApps: Boolean,
+    dockSettings: Boolean,
+    fontStyle: String,
+    gestureUp: String,
+    onWallpaper: () -> Unit,
     backupMessage: String,
     surfaceColor: Color,
     onSurfaceColor: Color,
@@ -845,6 +892,11 @@ private fun SettingsScreen(
     onThemeModeChange: (String) -> Unit,
     onAccentPaletteChange: (String) -> Unit,
     onShowDockChange: (Boolean) -> Unit,
+    onDockWidgetsChange: (Boolean) -> Unit,
+    onDockAppsChange: (Boolean) -> Unit,
+    onDockSettingsChange: (Boolean) -> Unit,
+    onFontStyleChange: (String) -> Unit,
+    onGestureUpChange: (String) -> Unit,
     onManageHiddenApps: () -> Unit,
     onManageWidgets: () -> Unit,
     onExportBackup: () -> Unit,
@@ -907,6 +959,21 @@ private fun SettingsScreen(
                 )
             }
         }
+        Text("WALLPAPER", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
+        TextButton(onClick = onWallpaper) { Text("CHOOSE PHOTO WALLPAPER", color = MaterialTheme.colorScheme.tertiary) }
+        Spacer(Modifier.height(8.dp))
+        Text("TYPE STYLE", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            listOf("default" to "DEFAULT", "serif" to "SERIF", "sans" to "SANS", "mono" to "MONO").forEach { (value, label) ->
+                FilterChip(selected = fontStyle == value, onClick = { onFontStyleChange(value) }, label = { Text(label, fontSize = 9.sp) })
+            }
+        }
+        Text("SWIPE UP ACTION", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            listOf("drawer" to "APPS", "widgets" to "WIDGETS", "settings" to "SETTINGS", "none" to "OFF").forEach { (value, label) ->
+                FilterChip(selected = gestureUp == value, onClick = { onGestureUpChange(value) }, label = { Text(label, fontSize = 9.sp) })
+            }
+        }
         Text("HOME SCREEN", color = MaterialTheme.colorScheme.tertiary, fontSize = 10.sp, letterSpacing = 2.sp)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -914,6 +981,14 @@ private fun SettingsScreen(
                 Text("Show widget, apps and settings shortcuts", color = mutedColor, fontSize = 12.sp)
             }
             Switch(checked = showDock, onCheckedChange = onShowDockChange)
+        }
+        if (showDock) {
+            listOf(Triple("Widgets shortcut", dockWidgets, onDockWidgetsChange), Triple("App drawer shortcut", dockApps, onDockAppsChange), Triple("Settings shortcut", dockSettings, onDockSettingsChange)).forEach { (label, enabled, callback) ->
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = onSurfaceColor, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = callback)
+                }
+            }
         }
         HorizontalDivider(color = dividerColor)
         Row(
