@@ -130,8 +130,28 @@ class MainActivity : ComponentActivity() {
             dataStore.edit { prefs ->
                 val idsKey = stringSetPreferencesKey("widget_ids")
                 prefs[idsKey] = (prefs[idsKey] ?: emptySet()) - widgetId.toString()
+                prefs.remove(intPreferencesKey("widget_height_$widgetId"))
+                val orderKey = stringPreferencesKey("widget_order")
+                prefs[orderKey] = (prefs[orderKey] ?: "").split(",")
+                    .filter { it.isNotBlank() && it != widgetId.toString() }.joinToString(",")
                 if (prefs[intPreferencesKey("widget_id")] == widgetId) {
                     prefs.remove(intPreferencesKey("widget_id"))
+                }
+            }
+        }
+    }
+
+    fun moveWidget(widgetId: Int, direction: Int) {
+        lifecycleScope.launch {
+            dataStore.edit { prefs ->
+                val idsKey = stringSetPreferencesKey("widget_ids")
+                val ids = (prefs[idsKey] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toMutableList()
+                val index = ids.indexOf(widgetId)
+                val target = index + direction
+                if (index >= 0 && target in ids.indices) {
+                    val moved = ids.removeAt(index)
+                    ids.add(target, moved)
+                    prefs[stringPreferencesKey("widget_order")] = ids.joinToString(",")
                 }
             }
         }
@@ -330,10 +350,17 @@ private fun NoirBlushApp() {
     val mutedSurfaceColor = if (darkMode) Muted else Color(0xFF6D6266)
     val dividerColor = if (darkMode) Color.DarkGray else Color(0xFFDED2D6)
     val legacyWidgetId = preferences[intPreferencesKey("widget_id")] ?: AppWidgetManager.INVALID_APPWIDGET_ID
-    val widgetIds = (preferences[stringSetPreferencesKey("widget_ids")] ?: emptySet())
+    val savedWidgetIds = (preferences[stringSetPreferencesKey("widget_ids")] ?: emptySet())
         .mapNotNull { it.toIntOrNull() }.toSet() +
         if (legacyWidgetId >= 0) setOf(legacyWidgetId) else emptySet()
-    val widgetHeightDp = preferences[intPreferencesKey("widget_height_dp")] ?: 160
+    val savedOrder = (preferences[stringPreferencesKey("widget_order")] ?: "")
+        .split(",").mapNotNull { it.toIntOrNull() }
+    val widgetIds = (savedOrder.filter { it in savedWidgetIds } + savedWidgetIds.filter { it !in savedOrder })
+        .distinct()
+    val defaultWidgetHeightDp = preferences[intPreferencesKey("widget_height_dp")] ?: 160
+    val widgetHeights = widgetIds.associateWith { id ->
+        preferences[intPreferencesKey("widget_height_$id")] ?: defaultWidgetHeightDp
+    }
 
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -452,11 +479,11 @@ private fun NoirBlushApp() {
                     WidgetScreen(
                         activity = activity,
                         widgetIds = widgetIds,
-                        widgetHeightDp = widgetHeightDp,
+                        widgetHeights = widgetHeights,
                         accentColor = accentColor,
-                        onHeightChange = { value ->
+                        onHeightChange = { widgetId, value ->
                             scope.launch {
-                                context.dataStore.edit { it[intPreferencesKey("widget_height_dp")] = value }
+                                context.dataStore.edit { it[intPreferencesKey("widget_height_$widgetId")] = value }
                             }
                         },
                         onBack = { widgetsOpen = false }
@@ -610,8 +637,8 @@ private fun NoirBlushApp() {
                                 (context as? MainActivity)?.let { activity ->
                                     HomeWidgetSurface(
                                         activity = activity,
-                                        widgetIds = widgetIds.sorted(),
-                                        widgetHeightDp = widgetHeightDp
+                                        widgetIds = widgetIds,
+                                        widgetHeights = widgetHeights
                                     )
                                 }
                             } else {
@@ -690,7 +717,7 @@ private fun NoirBlushApp() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeWidgetSurface(activity: MainActivity, widgetIds: List<Int>, widgetHeightDp: Int) {
+private fun HomeWidgetSurface(activity: MainActivity, widgetIds: List<Int>, widgetHeights: Map<Int, Int>) {
     val context = LocalContext.current
     val manager = remember(context) { AppWidgetManager.getInstance(context) }
 
@@ -702,6 +729,7 @@ private fun HomeWidgetSurface(activity: MainActivity, widgetIds: List<Int>, widg
                     provider?.let { activity.appWidgetHost.createView(context, widgetId, it) }
                 }
                 if (hostView != null) {
+                    val widgetHeightDp = widgetHeights[widgetId] ?: 160
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val widthDp = maxWidth.value
                         LaunchedEffect(hostView, widthDp, widgetHeightDp) {
